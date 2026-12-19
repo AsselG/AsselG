@@ -7,8 +7,9 @@ import BirthdayBuilder from '@/components/BirthdayBuilder';
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 const KEYS = ['bdWho', 'bdChild', 'bdAge', 'bdWhen', 'bdDate', 'bdStart', 'bdEnd', 'bdWhere', 'bdPlace', 'bdAddress', 'bdFood', 'bdMenu', 'bdMenuHelp',
-  'bdGuests', 'bdGuestList', 'bdGuestHelp', 'bdExtra', 'bdMessage', 'bdMessagePh', 'bdRsvp', 'bdHost', 'bdCreate', 'bdMissing'] as const satisfies readonly Key[];
-const ERR: Record<string, Key> = { limit: 'bdTooMany', closed: 'bdTooMany', fields: 'bdErr' };
+  'bdGuests', 'bdGuestList', 'bdGuestHelp', 'bdExtra', 'bdMessage', 'bdMessagePh', 'bdRsvp', 'bdHost', 'bdCreate', 'bdMissing',
+  'imgStep', 'imgLabel', 'imgHelp', 'imgOnly', 'imgRemove'] as const satisfies readonly Key[];
+const ERR: Record<string, Key> = { limit: 'bdTooMany', closed: 'bdTooMany', fields: 'bdErr', image: 'imgOnly', imagesize: 'imgTooBig' };
 
 export default async function NewBirthday({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { lang } = await params;

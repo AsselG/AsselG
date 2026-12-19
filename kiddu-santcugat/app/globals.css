@@ -318,7 +318,7 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .party-sibling { margin-top: 10px; flex-wrap: nowrap; }
 .party-sibling input { flex: 1 1 50%; min-width: 0; }
 .party-sibling select { flex: 1 1 50%; min-width: 0; }
-.party-pair { align-items: flex-start; gap: 12px; }
+.party-pair { align-items: flex-end; gap: 12px; } /* inputs line up even when one label wraps */
 .party-pair > .field { flex: 1 1 140px; }
 .party-people li { align-items: center; }
 .party-sibs { display: block; font-size: 13px; color: var(--muted); font-weight: 500; }
@@ -394,3 +394,30 @@ a.template:active { transform: scale(.99); }
 .host-qs li[data-answered="no"] { background: var(--warn-soft); }
 .host-q { margin: 0 0 8px; }
 .linkish { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; cursor: pointer; }
+
+/* iPhone Safari gives date/time fields a fixed natural width that ignores the layout: they overflowed into the next field. */
+input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; }
+input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-date-and-time-value { text-align: left; min-height: 1.5em; }
+.row > .field, .party-pair > .field { min-width: 0; }
+
+/* Netlify's free plan adds a "Powered by Netlify" badge at the bottom right that cannot be turned off.
+   On phones, lift our bottom bar and the + button above it instead of covering it. */
+@media (max-width: 719px) {
+  body:has(> #nl-badge-frame) { padding-bottom: 164px; }
+  body:has(> #nl-badge-frame) .mainnav { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 56px); }
+  body:has(> #nl-badge-frame) .fab-create { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 140px); }
+}
+
+/* 20 · invitation image */
+.image-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.image-picker { position: relative; }
+.image-drop { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 96px; border: 1.5px dashed var(--line-strong); border-radius: 16px; color: var(--muted); font-weight: 600; cursor: pointer; background: var(--hover); }
+.image-drop:hover { border-color: var(--accent); color: var(--ink); }
+.image-input:focus-visible + .image-drop, .image-picker:has(.image-input:focus-visible) .image-drop { outline: 3px solid var(--accent-soft); border-color: var(--accent); }
+.image-preview { position: relative; border-radius: 16px; overflow: hidden; background: var(--hover); }
+.image-preview img { display: block; width: 100%; max-height: 360px; object-fit: contain; }
+.image-clear { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(13,17,36,.7); color: #fff; cursor: pointer; }
+.invite-card.has-image { padding-top: 14px; }
+.invite-image { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 18px; margin: 0 0 18px; background: rgba(255,255,255,.12); box-shadow: 0 12px 30px -14px rgba(0,0,0,.5); }
+.host-image-now { display: grid; gap: 10px; margin-bottom: 14px; }
+.host-image-now img { width: 100%; max-height: 320px; object-fit: contain; border-radius: 14px; background: var(--hover); }

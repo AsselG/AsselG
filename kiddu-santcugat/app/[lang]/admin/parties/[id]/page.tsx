@@ -26,7 +26,7 @@ export default async function PartyAdmin({ params, searchParams }: { params: Pro
       <div className="page-head"><h1>{partyTitle(p, lang)}</h1><p>{p.start.replace('T', ' ')} · {p.venue}</p></div>
       <AdminNav lang={lang} active="parties" />
       <HostPanel p={p} lang={lang} questions={await questions(p.id)} origin={await origin()} guestLang={guestLang} days={siteConfig().parties?.delete_days_after_party ?? 14}
-        mode="admin" flags={{ saved: !!sp.saved, error: !!sp.error }} />
+        mode="admin" flags={{ saved: !!sp.saved, error: !!sp.error, imageError: sp.imgerr }} />
     </div>
   );
 }

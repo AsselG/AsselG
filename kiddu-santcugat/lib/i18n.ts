@@ -139,6 +139,7 @@ const en = {
   pfHonoree: "Birthday child's first name", pfAge: 'Turning (age, optional)', pfHostName: 'Hosted by (shown to guests, optional)', pfAddress: 'Address (optional, makes the map link exact)',
   pfMessage: 'Message to families (optional)', pfMessageHelp: 'E.g. bring socks for the trampolines; pick-up time.', pfMenuHelp: 'One per line, exactly as the venue offers them. Parents pick one per child.',
   myEvents: 'Your events', myEventHost: 'You host', myEventGuest: 'Invited',
+  imgLabel: 'Invitation image (optional)', imgHelp: 'A card you designed, a drawing or a photo. Location and camera data are removed. Tip: avoid photos where children can be recognised.', imgOnly: 'Only pictures can be added (JPEG, PNG or WebP).', imgTooBig: 'The picture is too big. Please choose a smaller one.', imgStep: 'Invitation image', imgSave: 'Save image', imgRemove: 'Remove image', imgAlt: 'Invitation for {title}',
 };
 export type Key = keyof typeof en;
 
@@ -277,6 +278,7 @@ const ca: Record<Key, string> = {
   pfHonoree: 'Nom del nen o la nena que fa anys', pfAge: 'Fa anys (edat, opcional)', pfHostName: 'Organitza (es mostra als convidats, opcional)', pfAddress: 'Adreça (opcional, fa l’enllaç del mapa exacte)',
   pfMessage: 'Missatge a les famílies (opcional)', pfMessageHelp: 'P. ex. porteu mitjons per als trampolins; hora de recollida.', pfMenuHelp: 'Una per línia, tal com les ofereix el local. Les famílies en trien una per nen.',
   myEvents: 'Els teus esdeveniments', myEventHost: 'Organitzes', myEventGuest: 'Convidat',
+  imgLabel: 'Imatge de la invitació (opcional)', imgHelp: 'Una targeta que hagis dissenyat, un dibuix o una foto. Se n’esborren les dades de lloc i de càmera. Consell: evita fotos on es reconeguin nens.', imgOnly: 'Només es poden afegir imatges (JPEG, PNG o WebP).', imgTooBig: 'La imatge és massa gran. Tria’n una de més petita.', imgStep: 'Imatge de la invitació', imgSave: 'Desar la imatge', imgRemove: 'Treure la imatge', imgAlt: 'Invitació: {title}',
 };
 
 const es: Record<Key, string> = {
@@ -414,6 +416,7 @@ const es: Record<Key, string> = {
   pfHonoree: 'Nombre del niño o la niña que cumple', pfAge: 'Cumple (edad, opcional)', pfHostName: 'Organiza (se muestra a los invitados, opcional)', pfAddress: 'Dirección (opcional, hace exacto el enlace del mapa)',
   pfMessage: 'Mensaje a las familias (opcional)', pfMessageHelp: 'P. ej. traed calcetines para los trampolines; hora de recogida.', pfMenuHelp: 'Una por línea, tal como las ofrece el local. Las familias eligen una por niño.',
   myEvents: 'Tus eventos', myEventHost: 'Organizas', myEventGuest: 'Invitado',
+  imgLabel: 'Imagen de la invitación (opcional)', imgHelp: 'Una tarjeta que hayas diseñado, un dibujo o una foto. Se borran los datos de lugar y de cámara. Consejo: evita fotos donde se reconozca a niños.', imgOnly: 'Solo se pueden añadir imágenes (JPEG, PNG o WebP).', imgTooBig: 'La imagen es demasiado grande. Elige una más pequeña.', imgStep: 'Imagen de la invitación', imgSave: 'Guardar la imagen', imgRemove: 'Quitar la imagen', imgAlt: 'Invitación: {title}',
 };
 
 export const DICTS: Record<Lang, Record<Key, string>> = { en, ca, es };

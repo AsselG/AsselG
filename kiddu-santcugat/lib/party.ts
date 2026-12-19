@@ -13,6 +13,7 @@ const aKey = (id: string, guestId: string) => `${aPrefix(id)}${guestId}`;
 const qPrefix = (id: string) => `partyq:${id}:`;
 const qKey = (id: string, qid: string) => `${qPrefix(id)}${qid}`;
 const dayKey = (day: string) => `partynew:${day}`;
+const imgKey = (id: string) => `partyimg:${id}`;
 
 const hash = (key: string) => createHash('sha256').update(key).digest('hex');
 /** True when `key` is this party's private host key. */
@@ -96,6 +97,21 @@ export async function deleteUpdate(p: Party, uid: string): Promise<void> {
   await saveParty({ ...p, updates: (p.updates ?? []).filter((u) => u.id !== uid) });
 }
 
+/** Stores a cleaned picture (see lib/image-clean) as the invitation image; a new id makes old links stop working. */
+export async function setPartyImage(p: Party, bytes: Uint8Array, type: string): Promise<void> {
+  await store().setBytes(imgKey(p.id), bytes);
+  await saveParty({ ...p, image: { id: newToken(8), type } });
+}
+export async function removePartyImage(p: Party): Promise<void> {
+  await store().del(imgKey(p.id));
+  await saveParty({ ...p, image: undefined });
+}
+export async function partyImage(p: Party, imageId: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  if (!p.image || p.image.id !== imageId) return null;
+  const bytes = await store().getBytes(imgKey(p.id));
+  return bytes ? { bytes, type: p.image.type } : null;
+}
+
 export async function questions(id: string): Promise<Question[]> {
   const keys = await store().list(qPrefix(id));
   const out = await Promise.all(keys.map((k) => store().get<Question>(k)));
@@ -138,6 +154,7 @@ export async function clearAnswer(partyId: string, guestId: string) { await stor
 
 export async function deleteParty(id: string) {
   for (const k of [...await store().list(aPrefix(id)), ...await store().list(qPrefix(id))]) await store().del(k);
+  await store().del(imgKey(id));
   await store().del(pKey(id));
 }
 

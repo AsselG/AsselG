@@ -5,12 +5,13 @@ import type { Lang } from './types';
 
 export const see = (req: NextRequest, path: string) => NextResponse.redirect(new URL(path, req.url), 303);
 
-export async function readForm(req: NextRequest): Promise<{ get: (k: string) => string; all: (k: string) => string[]; lang: Lang }> {
+export async function readForm(req: NextRequest): Promise<{ get: (k: string) => string; all: (k: string) => string[]; file: (k: string) => File | null; lang: Lang }> {
   const f = await req.formData();
   const all = (k: string) => f.getAll(k).filter((v): v is string => typeof v === 'string');
   const get = (k: string) => { const v = f.get(k); return typeof v === 'string' ? v : ''; };
+  const file = (k: string) => { const v = f.get(k); return v instanceof File && v.size > 0 ? v : null; };
   const l = get('lang');
-  return { get, all, lang: isLang(l) ? l : 'ca' };
+  return { get, all, file, lang: isLang(l) ? l : 'ca' };
 }
 
 export function setCookie(res: NextResponse, req: NextRequest, name: string, value: string) {

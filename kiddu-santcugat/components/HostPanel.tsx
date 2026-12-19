@@ -5,12 +5,13 @@ import { longDate } from '@/lib/format';
 import { counts, foodTotals, partyTitle, type Party, type Question } from '@/lib/party-logic';
 import PartyFields from './PartyFields';
 import ShareButtons from './ShareButtons';
+import ImagePicker from './ImagePicker';
 
 const LANG_WORD = { ca: 'Català', es: 'Español', en: 'English' } as const;
 
 interface Props {
   p: Party; lang: Lang; questions: Question[]; origin: string; guestLang: Lang; days: number;
-  mode: 'host' | 'admin'; hostLink?: string; flags: { saved?: boolean; error?: boolean };
+  mode: 'host' | 'admin'; hostLink?: string; flags: { saved?: boolean; error?: boolean; imageError?: string };
 }
 
 /** Everything the host manages: sharing, answers, updates, questions, details. Used by parents (host link) and editors. */
@@ -114,6 +115,23 @@ export default function HostPanel({ p, lang, questions, origin, guestLang, days,
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="panel" id="image" data-testid="host-image">
+        <h2>{t(lang, 'imgStep')}</h2>
+        {flags.imageError && <p className="alert danger" role="alert">{t(lang, flags.imageError === 'imagesize' ? 'imgTooBig' : 'imgOnly')}</p>}
+        {p.image && (
+          <div className="host-image-now">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/party/${p.id}/image/${p.image.id}`} alt={t(lang, 'imgAlt', { title: partyTitle(p, lang) })} />
+            <form method="post" action={action}>{hidden('removeImage')}<button className="btn secondary small" type="submit">{t(lang, 'imgRemove')}</button></form>
+          </div>
+        )}
+        <form method="post" action={action} encType="multipart/form-data" className="form">
+          {hidden('setImage')}
+          <ImagePicker id="h-image" label={t(lang, 'imgLabel')} help={t(lang, 'imgHelp')} onlyPictures={t(lang, 'imgOnly')} removeLabel={t(lang, 'imgRemove')} />
+          <button className="btn secondary" type="submit">{t(lang, 'imgSave')}</button>
+        </form>
       </section>
 
       <section className="panel" id="details">

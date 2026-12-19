@@ -7,6 +7,9 @@ export interface KV {
   set(key: string, value: unknown): Promise<void>;
   del(key: string): Promise<void>;
   list(prefix: string): Promise<string[]>;
+  /** Binary values (invitation pictures). Deleted with del(). */
+  getBytes(key: string): Promise<Uint8Array | null>;
+  setBytes(key: string, value: Uint8Array): Promise<void>;
 }
 
 class FileKV implements KV {
@@ -22,7 +25,16 @@ class FileKV implements KV {
     await fs.writeFile(tmp, JSON.stringify(value));
     await fs.rename(tmp, this.file(key));
   }
-  async del(key: string) { await fs.rm(this.file(key), { force: true }); }
+  async del(key: string) { await fs.rm(this.file(key), { force: true }); await fs.rm(`${this.file(key)}.bin`, { force: true }); }
+  async getBytes(key: string) {
+    try { return new Uint8Array(await fs.readFile(`${this.file(key)}.bin`)); } catch { return null; }
+  }
+  async setBytes(key: string, value: Uint8Array) {
+    await fs.mkdir(this.dir, { recursive: true });
+    const tmp = `${this.file(key)}.bin.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+    await fs.writeFile(tmp, value);
+    await fs.rename(tmp, `${this.file(key)}.bin`);
+  }
   async list(prefix: string) {
     try {
       return (await fs.readdir(this.dir)).filter((f) => f.endsWith('.json')).map((f) => decodeURIComponent(f.slice(0, -5))).filter((k) => k.startsWith(prefix));
@@ -30,7 +42,7 @@ class FileKV implements KV {
   }
 }
 
-type BlobStore = Pick<import('@netlify/blobs').Store, 'get' | 'getMetadata' | 'setJSON' | 'delete' | 'list'>;
+type BlobStore = Pick<import('@netlify/blobs').Store, 'get' | 'getMetadata' | 'set' | 'setJSON' | 'delete' | 'list'>;
 
 export class BlobsKV implements KV {
   private store: Promise<BlobStore> | null = null;
@@ -50,6 +62,15 @@ export class BlobsKV implements KV {
     return ((await s.get(key, { type: 'json' })) as T | null) ?? null;
   }
   async set(key: string, value: unknown) { await (await this.s).setJSON(key, value); }
+  async getBytes(key: string) {
+    const s = await this.s;
+    if (!(await s.getMetadata(key))) return null; // same hang as get() on a missing key
+    const b = await s.get(key, { type: 'arrayBuffer' });
+    return b ? new Uint8Array(b) : null;
+  }
+  async setBytes(key: string, value: Uint8Array) {
+    await (await this.s).set(key, value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer);
+  }
   async del(key: string) { await (await this.s).delete(key); }
   async list(prefix: string) {
     const out: string[] = [];

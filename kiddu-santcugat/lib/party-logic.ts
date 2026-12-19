@@ -39,6 +39,7 @@ export interface Party {
   hostKeyHash?: string;      // sha-256 of the private host link key (parties made by any parent)
   updates?: PartyUpdate[];   // posts from the host, newest first, instead of group chat messages
   changes?: DetailChange[];  // when the date, time or place changed (so guests who answered are told)
+  image?: { id: string; type: string }; // invitation picture (bytes stored apart, metadata removed)
 }
 
 export interface PartyUpdate { id: string; at: string; text: string }

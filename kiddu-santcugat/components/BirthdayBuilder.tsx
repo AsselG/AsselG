@@ -1,6 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
-import { CalendarDays, MapPin, PartyPopper, Sparkles, Users, Utensils } from 'lucide-react';
+import { CalendarDays, Image as ImageIcon, MapPin, PartyPopper, Sparkles, Users, Utensils } from 'lucide-react';
+import ImagePicker from './ImagePicker';
 
 type Field = 'honoree' | 'date' | 'time' | 'venue';
 const REQUIRED: { name: Field; label: 'bdChild' | 'bdDate' | 'bdStart' | 'bdPlace' }[] = [
@@ -22,7 +23,7 @@ export default function BirthdayBuilder({ lang, L }: { lang: string; L: Record<s
   const bad = (n: Field) => (missing.includes(n) ? { 'aria-invalid': true as const } : {});
   const names = REQUIRED.filter((r) => missing.includes(r.name)).map((r) => L[r.label]).join(', ');
   return (
-    <form method="post" action="/api/party" className="form builder" noValidate onSubmit={check} data-testid="birthday-builder">
+    <form method="post" action="/api/party" encType="multipart/form-data" className="form builder" noValidate onSubmit={check} data-testid="birthday-builder">
       <input type="hidden" name="lang" value={lang} />
       {missing.length > 0 && <p className="alert danger" role="alert" data-testid="create-error">{L.bdMissing.replace('{fields}', names)}</p>}
 
@@ -54,12 +55,14 @@ export default function BirthdayBuilder({ lang, L }: { lang: string; L: Record<s
         <div className="field"><label htmlFor="b-children">{L.bdGuestList}</label><textarea id="b-children" name="children" rows={5} /><span className="help">{L.bdGuestHelp}</span></div>
       </fieldset>
 
-      <fieldset className="step"><legend><span className="step-n">6</span><Sparkles className="i" size={17} aria-hidden />{L.bdExtra}</legend>
+      <fieldset className="step"><legend><span className="step-n">6</span><ImageIcon className="i" size={17} aria-hidden />{L.imgStep}</legend>
+        <ImagePicker id="b-image" label={L.imgLabel} help={L.imgHelp} onlyPictures={L.imgOnly} removeLabel={L.imgRemove} />
+      </fieldset>
+
+      <fieldset className="step"><legend><span className="step-n">7</span><Sparkles className="i" size={17} aria-hidden />{L.bdExtra}</legend>
         <div className="field"><label htmlFor="b-message">{L.bdMessage}</label><textarea id="b-message" name="message" rows={2} maxLength={400} placeholder={L.bdMessagePh} /></div>
-        <div className="row party-pair">
-          <div className="field"><label htmlFor="b-rsvp">{L.bdRsvp}</label><input id="b-rsvp" name="rsvpBy" type="date" /></div>
-          <div className="field"><label htmlFor="b-host">{L.bdHost}</label><input id="b-host" name="hostName" type="text" maxLength={40} autoComplete="given-name" /></div>
-        </div>
+        <div className="field"><label htmlFor="b-host">{L.bdHost}</label><input id="b-host" name="hostName" type="text" maxLength={40} autoComplete="given-name" /></div>
+        <div className="field"><label htmlFor="b-rsvp">{L.bdRsvp}</label><input id="b-rsvp" name="rsvpBy" type="date" /></div>
       </fieldset>
 
       <button className="btn builder-submit" type="submit"><PartyPopper className="i" size={18} aria-hidden />{L.bdCreate}</button>

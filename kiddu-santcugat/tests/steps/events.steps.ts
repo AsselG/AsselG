@@ -1,61 +1,8 @@
-import { expect, type Browser, type Page } from '@playwright/test';
-import { Given, When, Then, type World } from './fixtures';
+import { expect } from '@playwright/test';
+import { Given, When, Then } from './fixtures';
 import { newVisitor } from './social-helpers';
 
-/** Feature 19: a parent creates an event without an account. `page` is the host's phone. */
-interface EventWorld { eventUrl?: string; hostPath?: string; hostLink?: string; guest?: Page; status?: number }
-const ew = (w: World) => w as unknown as World & EventWorld;
-const path = (url: string) => url.replace(/^https?:\/\/[^/]+/, '');
-
-async function openBuilder(page: Page) {
-  await page.goto('/en/create/birthday');
-  await expect(page.getByRole('heading', { name: 'Birthday party' })).toBeVisible();
-}
-
-async function fillBirthday(page: Page, o: { name: string; age: number; date?: string; time: string; venue: string }) {
-  await page.getByLabel("Child's first name").fill(o.name);
-  await page.getByLabel('Turning').fill(String(o.age));
-  if (o.date) await page.getByLabel('Date', { exact: true }).fill(o.date);
-  await page.getByLabel('Starts').fill(o.time);
-  await page.getByLabel('Place', { exact: true }).fill(o.venue);
-}
-
-async function fillLists(page: Page, menu: string[], guests: string[]) {
-  await page.getByLabel('Food choices').fill(menu.join('\n'));
-  await page.getByLabel('Guests (one per line)').fill(guests.join('\n'));
-}
-
-async function submit(page: Page) {
-  await page.getByRole('button', { name: 'Create event' }).click();
-  await page.waitForLoadState('load');
-}
-
-/** Reads the two links from the "event ready" host page into the world. */
-async function readLinks(page: Page, world: World) {
-  ew(world).eventUrl = path(await page.getByTestId('party-link').inputValue()).replace(/^\/(ca|es)\//, '/en/');
-  ew(world).hostLink = path(await page.getByTestId('host-link').inputValue());
-  ew(world).hostPath = new URL(page.url()).pathname;
-}
-
-async function createDefault(page: Page, world: World) {
-  await openBuilder(page);
-  await fillBirthday(page, { name: 'Laia', age: 7, date: '2027-01-15', time: '17:30', venue: 'Salting Rubí' });
-  await fillLists(page, ['Pizza', 'Hot dog', 'Sandwich'], ['Pau', 'Martina', 'Leo']);
-  await submit(page);
-  await expect(page.getByTestId('party-host')).toBeVisible();
-  await readLinks(page, world);
-}
-
-async function guestPage(browser: Browser, world: World): Promise<Page> {
-  const g = await newVisitor(browser, world.now);
-  await g.goto(ew(world).eventUrl!);
-  return g;
-}
-
-async function hostPage(page: Page, world: World) {
-  await page.goto(ew(world).hostPath!);
-  await expect(page.getByTestId('party-host')).toBeVisible();
-}
+import { createDefault, ew, fillBirthday, fillLists, guestPage, hostPage, openBuilder, readLinks, submit } from './event-helpers';
 
 // ---------- Entry ----------
 Given('a parent is on the home page', async ({ page }) => {

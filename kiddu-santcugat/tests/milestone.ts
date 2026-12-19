@@ -16,6 +16,7 @@ export const MILESTONE_FEATURES = [
   'features/17_official_feeds.feature',
   'features/18_birthday_party.feature',
   'features/19_create_event.feature',
+  'features/20_invitation_image.feature',
 ];
 
 /** Scenarios the gate skips: they need data only the owner can provide. */

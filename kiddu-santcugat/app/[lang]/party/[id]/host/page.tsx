@@ -37,7 +37,7 @@ export default async function PartyHostPage({ params, searchParams }: { params: 
       )}
       <p><a className="btn secondary small" href={`/${lang}/party/${p.id}`}><ExternalLink className="i" size={15} aria-hidden />{t(lang, 'hostView')}</a></p>
       <HostPanel p={p} lang={lang} questions={await questions(p.id)} origin={base} guestLang={guestLang} days={siteConfig().parties?.delete_days_after_party ?? 14}
-        mode="host" hostLink={key ? `${base}/${lang}/party/${p.id}/k/${key}` : undefined} flags={{ saved: !!sp.saved, error: !!sp.error }} />
+        mode="host" hostLink={key ? `${base}/${lang}/party/${p.id}/k/${key}` : undefined} flags={{ saved: !!sp.saved, error: !!sp.error, imageError: sp.imgerr }} />
     </div>
   );
 }

@@ -21,7 +21,9 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
   if (!p) return { robots };
   const title = partyTitle(p, lang);
   const description = `${longDate(p.start.slice(0, 10), lang)} · ${p.start.slice(11)} · ${p.venue}`;
-  return { title, description, robots, openGraph: { title, description } };
+  // Link previews (WhatsApp, Messages…) need an absolute address for the picture.
+  const images = p.image ? [{ url: `${await origin()}/api/party/${p.id}/image/${p.image.id}` }] : undefined;
+  return { title, description, robots, openGraph: { title, description, images }, twitter: { card: images ? 'summary_large_image' : 'summary', title, description, images } };
 }
 
 const ERRORS: Record<string, Key> = { food: 'partyErrFood', child: 'partyErrChild', sibling: 'partyErrSibling', status: 'partyErrStatus' };
@@ -59,7 +61,11 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
       {changed.length > 0 && (
         <p className="alert warn" role="status" data-testid="party-changed"><BellRing className="i" size={17} aria-hidden />{t(lang, 'partyChanged', { what: changeText })}</p>
       )}
-      <article className="invite-card" data-testid="invite-card">
+      <article className={`invite-card${p.image ? ' has-image' : ''}`} data-testid="invite-card">
+        {p.image && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="invite-image" src={`/api/party/${p.id}/image/${p.image.id}`} alt={t(lang, 'imgAlt', { title: partyTitle(p, lang) })} data-testid="party-image" />
+        )}
         <div className="invite-confetti" aria-hidden />
         <p className="invite-eyebrow"><PartyPopper className="i" size={16} aria-hidden />{t(lang, 'partyInvited')}</p>
         <h1 data-testid="party-title">{partyTitle(p, lang)}</h1>

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { readForm, see } from '@/lib/http';
 import { now as clock } from '@/lib/server-context';
-import { answerQuestion, clearAnswer, deleteParty, deleteQuestion, deleteUpdate, getParty, newGuest, postUpdate, saveParty, updateDetails } from '@/lib/party';
+import { answerQuestion, clearAnswer, deleteParty, deleteQuestion, deleteUpdate, getParty, newGuest, postUpdate, removePartyImage, saveParty, setPartyImage, updateDetails } from '@/lib/party';
+import { readImage } from '@/lib/party-image';
 import { MAX_GUESTS } from '@/lib/party-logic';
 import { readChildren, readDetails } from '@/lib/party-form';
 import { canManage } from '@/lib/party-host';
@@ -52,6 +53,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return see(req, `${page}#questions`);
   }
   if (action === 'deleteQuestion') { await deleteQuestion(p.id, f.get('question')); return see(req, `${page}#questions`); }
+  if (action === 'setImage') {
+    const file = f.file('image');
+    if (!file) return see(req, `${page}#image`);
+    const img = await readImage(file);
+    if (!img.ok) return see(req, `${page}?imgerr=${img.error}#image`);
+    await setPartyImage(p, img.bytes, img.type);
+    return see(req, `${page}#image`);
+  }
+  if (action === 'removeImage') { await removePartyImage(p); return see(req, `${page}#image`); }
   if (action === 'delete') {
     await deleteParty(p.id);
     return see(req, admin ? `/${f.lang}/admin/parties` : `/${f.lang}`);
