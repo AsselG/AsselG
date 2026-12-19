@@ -19,6 +19,9 @@ plans:
   delete_days_after_plan: 7     # 04: plan links auto-delete
   max_rsvps_per_plan: 30
 
+parties:
+  delete_days_after_party: 14  # 18: a birthday party page and every answer are deleted this many days after the party
+
 feedback:
   hide_after_reports: 3         # 06: hidden until editor review
 

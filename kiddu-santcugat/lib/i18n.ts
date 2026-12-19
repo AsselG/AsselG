@@ -96,6 +96,19 @@ const en = {
   shareCasalsHelp: 'Connected families see which weeks you picked only while this is switched on.',
   casalPlanIntro: 'Every week of the summer. Pick casals, spot gaps, and see where your friends go.',
   casalLanguages: 'Language', friendsLabel: 'Friends', backToCasals: 'Browse casals',
+  partyTurning: '{name} is turning {age}!', partyOf: "{name}'s birthday party", partyInvited: "You're invited",
+  partyWhen: 'When', partyWhere: 'Where', partyMap: 'Open map', partyCalendar: 'Add to calendar', partyReplyBy: 'Please reply by {date}',
+  partyReply: 'Reply', partyHost: 'Hosted by {name}', partyChild: 'Your child', partyPickChild: 'Choose your child…',
+  partyNotListed: 'My child is not on the list', partyNewChild: "Child's first name", partyComing: 'Coming?',
+  partyYes: "Yes, we'll be there", partyNo: "Sorry, we can't come", partyFood: 'Food choice', partyPickFood: 'Choose…',
+  partySiblings: 'Brothers or sisters coming too (optional)', partySiblingName: 'Name', partyAdults: 'Adults staying',
+  partyParent: 'Your name', partyNote: 'Allergies or anything the host should know', partyNoteHelp: 'Only the host sees this.',
+  partySend: 'Send answer', partyThanksYes: 'Thank you! {name} is on the list.', partyThanksNo: 'Thanks for letting us know.',
+  partyGuests: "Who's invited", partyStatusYes: 'Coming', partyStatusNo: 'Not coming', partyStatusPending: 'No answer yet',
+  partyCounts: '{yes} coming · {no} not coming · {pending} waiting', partyKids: '{n} children in total', partyFoodTotals: 'Food so far',
+  partyChange: 'Change your answer below at any time.', partyPrivacy: 'Only people with this link can see this page. It is deleted {days} days after the party.',
+  partyErrFood: 'Please choose the food.', partyErrChild: 'Please choose your child, or write their name.', partyErrSibling: 'Each brother or sister needs a name and a food choice.',
+  partyErrStatus: 'Please say if your child is coming.', partyWith: 'with {name}', partyAlsoComing: 'Also coming',
 };
 export type Key = keyof typeof en;
 
@@ -191,6 +204,19 @@ const ca: Record<Key, string> = {
   shareCasalsHelp: 'Les famílies connectades veuen quines setmanes has triat només mentre això estigui activat.',
   casalPlanIntro: 'Totes les setmanes de l’estiu. Tria casals, detecta buits i mira on van els amics.',
   casalLanguages: 'Idioma', friendsLabel: 'Amics', backToCasals: 'Veure casals',
+  partyTurning: '{name} fa {age} anys!', partyOf: 'Festa d’aniversari de {name}', partyInvited: 'Us hi convidem!',
+  partyWhen: 'Quan', partyWhere: 'On', partyMap: 'Obrir el mapa', partyCalendar: 'Afegir al calendari', partyReplyBy: 'Si us plau, respon abans del {date}',
+  partyReply: 'Respondre', partyHost: 'Organitza: {name}', partyChild: 'El teu fill o filla', partyPickChild: 'Tria…',
+  partyNotListed: 'No és a la llista', partyNewChild: 'Nom del nen o la nena', partyComing: 'Vindrà?',
+  partyYes: 'Sí, hi serem', partyNo: 'Ho sentim, no podem venir', partyFood: 'Menjar', partyPickFood: 'Tria…',
+  partySiblings: 'Germans que també vénen (opcional)', partySiblingName: 'Nom', partyAdults: 'Adults que es queden',
+  partyParent: 'El teu nom', partyNote: 'Al·lèrgies o qualsevol cosa que hagi de saber l’amfitrió', partyNoteHelp: 'Només ho veu l’amfitrió.',
+  partySend: 'Enviar resposta', partyThanksYes: 'Gràcies! {name} és a la llista.', partyThanksNo: 'Gràcies per avisar.',
+  partyGuests: 'Convidats', partyStatusYes: 'Vindrà', partyStatusNo: 'No vindrà', partyStatusPending: 'Sense resposta',
+  partyCounts: '{yes} vénen · {no} no vénen · {pending} pendents', partyKids: '{n} nens en total', partyFoodTotals: 'Menjar fins ara',
+  partyChange: 'Pots canviar la resposta aquí sota quan vulguis.', partyPrivacy: 'Només qui té aquest enllaç pot veure aquesta pàgina. S’esborra {days} dies després de la festa.',
+  partyErrFood: 'Si us plau, tria el menjar.', partyErrChild: 'Si us plau, tria qui respon o escriu-ne el nom.', partyErrSibling: 'Cada germà o germana necessita un nom i un menjar.',
+  partyErrStatus: 'Si us plau, digues si vindrà.', partyWith: 'amb {name}', partyAlsoComing: 'També vénen',
 };
 
 const es: Record<Key, string> = {
@@ -285,6 +311,19 @@ const es: Record<Key, string> = {
   shareCasalsHelp: 'Las familias conectadas ven qué semanas has elegido solo mientras esto esté activado.',
   casalPlanIntro: 'Todas las semanas del verano. Elige casales, detecta huecos y mira adónde van los amigos.',
   casalLanguages: 'Idioma', friendsLabel: 'Amigos', backToCasals: 'Ver casales',
+  partyTurning: '¡{name} cumple {age} años!', partyOf: 'Fiesta de cumpleaños de {name}', partyInvited: '¡Te invitamos!',
+  partyWhen: 'Cuándo', partyWhere: 'Dónde', partyMap: 'Abrir el mapa', partyCalendar: 'Añadir al calendario', partyReplyBy: 'Por favor, responde antes del {date}',
+  partyReply: 'Responder', partyHost: 'Organiza: {name}', partyChild: 'Tu hijo o hija', partyPickChild: 'Elige…',
+  partyNotListed: 'No está en la lista', partyNewChild: 'Nombre del niño o la niña', partyComing: '¿Vendrá?',
+  partyYes: 'Sí, allí estaremos', partyNo: 'Lo sentimos, no podemos ir', partyFood: 'Comida', partyPickFood: 'Elige…',
+  partySiblings: 'Hermanos que también vienen (opcional)', partySiblingName: 'Nombre', partyAdults: 'Adultos que se quedan',
+  partyParent: 'Tu nombre', partyNote: 'Alergias o cualquier cosa que deba saber el anfitrión', partyNoteHelp: 'Solo lo ve el anfitrión.',
+  partySend: 'Enviar respuesta', partyThanksYes: '¡Gracias! {name} está en la lista.', partyThanksNo: 'Gracias por avisar.',
+  partyGuests: 'Invitados', partyStatusYes: 'Viene', partyStatusNo: 'No viene', partyStatusPending: 'Sin respuesta',
+  partyCounts: '{yes} vienen · {no} no vienen · {pending} pendientes', partyKids: '{n} niños en total', partyFoodTotals: 'Comida hasta ahora',
+  partyChange: 'Puedes cambiar la respuesta aquí abajo cuando quieras.', partyPrivacy: 'Solo quien tiene este enlace puede ver esta página. Se borra {days} días después de la fiesta.',
+  partyErrFood: 'Por favor, elige la comida.', partyErrChild: 'Por favor, elige quién responde o escribe su nombre.', partyErrSibling: 'Cada hermano o hermana necesita un nombre y una comida.',
+  partyErrStatus: 'Por favor, di si vendrá.', partyWith: 'con {name}', partyAlsoComing: 'También vienen',
 };
 
 export const DICTS: Record<Lang, Record<Key, string>> = { en, ca, es };

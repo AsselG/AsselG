@@ -280,3 +280,66 @@ footer strong { color: var(--ink); font-weight: 600; }
 .source-text { white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; background: var(--source-bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; max-height: 520px; overflow: auto; margin-top: 6px; }
 .source-text mark { background: var(--mark); padding: 0 2px; border-radius: 3px; }
 textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--input-bg); color: var(--ink); }
+
+/* 18 · birthday party invitation */
+.party { max-width: 620px; margin: 0 auto; }
+.invite-card { position: relative; overflow: hidden; border-radius: 28px; padding: 28px 22px 22px; color: #fff; background: var(--grad); box-shadow: var(--shadow-lg); isolation: isolate; }
+.invite-confetti { position: absolute; inset: 0; z-index: -1; opacity: .55; pointer-events: none;
+  background:
+    radial-gradient(circle at 6% 6%, #ffd166 0 5px, transparent 6px), radial-gradient(circle at 84% 12%, #ff8fab 0 6px, transparent 7px),
+    radial-gradient(circle at 92% 64%, #ffd166 0 4px, transparent 5px), radial-gradient(circle at 70% 88%, #b8f2e6 0 6px, transparent 7px),
+    radial-gradient(circle at 22% 80%, #ff8fab 0 4px, transparent 5px), radial-gradient(circle at 48% 8%, #b8f2e6 0 3px, transparent 4px),
+    radial-gradient(120% 80% at 100% 0%, rgba(255,255,255,.28), transparent 60%); }
+.invite-eyebrow { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: rgba(255,255,255,.18); padding: 6px 12px; border-radius: 999px; margin: 0 0 14px; }
+.invite-card h1 { font-family: var(--display); font-size: clamp(30px, 8vw, 42px); line-height: 1.05; letter-spacing: -.02em; margin: 0 0 6px; color: #fff; }
+.invite-host { margin: 0 0 4px; opacity: .9; font-weight: 600; }
+.invite-facts { display: grid; gap: 10px; margin: 18px 0 0; padding: 14px; border-radius: 18px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.invite-facts > div { display: flex; gap: 12px; align-items: flex-start; }
+.invite-facts dt { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: rgba(255,255,255,.22); }
+.invite-facts dd { margin: 0; font-size: 17px; font-weight: 700; display: grid; gap: 2px; align-self: center; }
+.invite-address { font-size: 14px; font-weight: 500; opacity: .9; }
+.invite-map { color: #fff; font-size: 14px; font-weight: 600; text-underline-offset: 3px; }
+.invite-message { margin: 14px 0 0; font-size: 15.5px; line-height: 1.45; white-space: pre-line; }
+.invite-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.invite-actions .btn { flex: 1 1 160px; }
+.invite-btn { background: #fff; color: var(--accent-ink); box-shadow: 0 10px 24px -12px rgba(0,0,0,.45); }
+.invite-actions .btn.secondary { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.4); }
+.invite-rsvp { margin: 12px 0 0; font-size: 14px; font-weight: 600; opacity: .92; }
+.alert { display: flex; align-items: flex-start; gap: 8px; }
+.alert .i { flex: none; margin-top: 2px; }
+.alert.ok { background: color-mix(in srgb, var(--ok) 13%, transparent); color: var(--ok); }
+.party .form { max-width: none; }
+.party-new { display: none; }
+.form:has(select[name="guest"] option[value="new"]:checked) .party-new { display: grid; }
+.form:has(input[name="status"][value="no"]:checked) :is(.party-food, .party-more) { display: none; }
+.party-food label { display: inline-flex; align-items: center; gap: 6px; }
+.party-more { border: 1px dashed var(--line-strong); border-radius: 14px; padding: 10px 12px; }
+.party-more summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.party-sibling { margin-top: 10px; flex-wrap: nowrap; }
+.party-sibling input { flex: 1 1 50%; min-width: 0; }
+.party-sibling select { flex: 1 1 50%; min-width: 0; }
+.party-pair { align-items: flex-start; gap: 12px; }
+.party-pair > .field { flex: 1 1 140px; }
+.party-people li { align-items: center; }
+.party-sibs { display: block; font-size: 13px; color: var(--muted); font-weight: 500; }
+.party-status-chip { flex: none; font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+.party-status-chip.s-yes { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.party-status-chip.s-no { background: var(--danger-soft); color: var(--danger); }
+.party-status-chip.s-pending { background: var(--hover); color: var(--muted); }
+.party-totals { margin-top: 14px; }
+.party-totals h3 { font-size: 15px; margin: 0 0 8px; }
+.party-totals ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.party-totals li { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 13px; background: var(--accent-soft); font-weight: 600; }
+.party-totals strong { font-family: var(--display); font-size: 20px; color: var(--accent-ink); }
+.admin-table-wrap { overflow-x: auto; }
+/* Admin tabs: a static, scrollable pill row (never the fixed phone bottom bar). */
+.adminnav { flex: 1 1 auto; min-width: 0; display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--hover); overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.adminnav a { flex: none; display: inline-flex; align-items: center; min-height: 38px; padding: 6px 13px; border-radius: 11px; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.adminnav a:hover { color: var(--ink); background: var(--hover); }
+.adminnav a[aria-current="page"] { color: #fff; background: var(--grad); }
+.stack > * { min-width: 0; } /* a wide child (table, tab row) scrolls inside itself instead of widening the page */
+.host-remove summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--muted); list-style: none; padding: 6px 0; }
+.host-remove summary::-webkit-details-marker { display: none; }
+.host-remove[open] summary { color: var(--ink); }
+.host-remove .btn { white-space: normal; text-align: left; }
+.host-note { display: block; margin-top: 4px; padding: 4px 8px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 13px; font-weight: 600; max-width: 180px; }
