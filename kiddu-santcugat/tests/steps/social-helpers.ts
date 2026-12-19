@@ -12,8 +12,13 @@ export async function newVisitor(browser: Browser, now: string): Promise<Page> {
   return context.newPage();
 }
 
-export async function createGroup(page: Page, world: World, name: string) {
-  await page.goto(`/en/groups/new?key=${ADMIN_KEY}`);
+/** The AFA editor signs in on their own phone (the admin key never goes in a link), then creates the class. */
+export async function createGroup(asFamily: Page, world: World, name: string) {
+  const page = await newVisitor(asFamily.context().browser()!, '2026-11-11T10:00');
+  await page.goto('/en/admin/login');
+  await page.getByLabel('Admin key').fill(ADMIN_KEY);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.goto('/en/groups/new');
   await page.getByLabel('Group name').fill(name);
   await page.getByRole('button', { name: 'Create group' }).click();
   const invite = page.getByTestId('invite-url');
@@ -21,6 +26,7 @@ export async function createGroup(page: Page, world: World, name: string) {
   world.inviteUrl = (await invite.inputValue()).replace(/^https?:\/\/[^/]+/, '');
   world.groupId = (await page.getByTestId('group-created').getAttribute('data-group-id'))!;
   world.groupName = name;
+  await page.context().close();
 }
 
 export async function joinGroup(page: Page, world: World, name: string, age?: number) {

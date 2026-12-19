@@ -39,6 +39,8 @@ export default async function Dashboard({ params }: { params: Promise<{ lang: st
         <section className="panel"><h2>AI spend this month</h2><p style={{ fontSize: 22, fontWeight: 700, margin: 0 }} data-testid="month-spend">€{spend.toFixed(2)} of €{budget.toFixed(2)}</p><p className="note">Published items: {items.length}</p></section>
       </div>
 
+      <section className="panel"><h2>Class groups</h2><a className="link" href={`/${lang}/groups/new`}>Create a class group and its invite link</a></section>
+
       <section className="panel" data-testid="last-run">
         <h2>Last run</h2>
         {last ? (<><p className="note" style={{ marginTop: 0 }}>{last.startedAt.replace('T', ' ')} · run {last.runId}{last.budgetReached ? ' · budget reached' : ''}</p><RunCounts run={last} /></>) : <p className="note">The pipeline has not run yet.</p>}

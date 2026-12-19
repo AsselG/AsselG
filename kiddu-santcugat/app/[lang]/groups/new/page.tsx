@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isLang, t } from '@/lib/i18n';
+import { requireAdmin } from '@/lib/admin';
 import { groupById } from '@/lib/social';
 import { origin } from '@/lib/session';
 
@@ -11,8 +12,7 @@ export default async function NewGroup({ params, searchParams }: { params: Promi
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   const sp = await searchParams;
-  const admin = process.env.KIDDU_ADMIN_KEY;
-  if (!admin || sp.key !== admin) notFound();
+  await requireAdmin(); // signed-in editors only; the key never travels in a link
   const created = sp.created ? await groupById(sp.created) : null;
   return (
     <div className="stack">
@@ -28,7 +28,7 @@ export default async function NewGroup({ params, searchParams }: { params: Promi
         </section>
       )}
       <form className="panel form" method="post" action="/api/groups">
-        <input type="hidden" name="lang" value={lang} /><input type="hidden" name="key" value={sp.key} />
+        <input type="hidden" name="lang" value={lang} />
         <div className="field"><label htmlFor="name">{t(lang, 'groupName')}</label><input id="name" name="name" type="text" required maxLength={60} placeholder="P4 - Class A" /></div>
         <button className="btn" type="submit">{t(lang, 'createGroup')}</button>
       </form>
