@@ -21,6 +21,7 @@ plans:
 
 parties:
   delete_days_after_party: 14  # 18: a birthday party page and every answer are deleted this many days after the party
+  max_new_per_day: 200         # 19: parties any parent may create per day (all together), a brake on abuse
 
 feedback:
   hide_after_reports: 3         # 06: hidden until editor review

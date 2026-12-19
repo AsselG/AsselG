@@ -7,7 +7,7 @@ export interface SiteConfig {
   themes: string[];
   freshness: { warn_after_days: number; hide_after_days: number };
   plans: { delete_days_after_plan: number; max_rsvps_per_plan: number };
-  parties?: { delete_days_after_party: number };
+  parties?: { delete_days_after_party: number; max_new_per_day?: number };
   feedback: { hide_after_reports: number };
   publishing: { auto_publish: boolean; auto_publish_min_confidence: number };
   ai: Record<string, string | number>;

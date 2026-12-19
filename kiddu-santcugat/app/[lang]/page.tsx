@@ -12,6 +12,9 @@ import { dayLabel } from '@/lib/format';
 import { dateOf } from '@/lib/time';
 import { t, tn } from '@/lib/i18n';
 import HomeClient from '@/components/HomeClient';
+import { myPartyIds } from '@/lib/party-host';
+import { getParty } from '@/lib/party';
+import { counts, partyTitle } from '@/lib/party-logic';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,8 +45,19 @@ export default async function Home({
     };
   }) : [];
 
+  // Parties this phone hosts or answered (from its own cookies), soonest first.
+  const events = (await Promise.all((await myPartyIds()).map(async ({ id, role }) => {
+    const party = await getParty(id, ctx.now);
+    if (!party) return null;
+    const c = counts(party);
+    return { id, role, title: partyTitle(party, lang), venue: party.venue, start: party.start,
+      when: `${dayLabel(dateOf(party.start), lang)}, ${party.start.slice(11)}`,
+      summary: t(lang, 'partyCounts', { yes: c.yes, no: c.no, pending: c.pending }) };
+  }))).filter((e): e is NonNullable<typeof e> => !!e).sort((a, b) => a.start.localeCompare(b.start));
+
   return (
     <HomeClient
+      events={events}
       lang={lang}
       dict={DICTS[lang]}
       areaName={area.name}

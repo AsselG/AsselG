@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { CalendarDays, CalendarPlus, CheckCircle2, Clock, MapPin, PartyPopper, Send, Utensils } from 'lucide-react';
+import { BellRing, CalendarDays, CalendarPlus, CheckCircle2, Clock, MapPin, Megaphone, MessageCircleQuestion, PartyPopper, Send, Settings2, Utensils } from 'lucide-react';
 import { isLang, t, type Key } from '@/lib/i18n';
 import { fullDate, longDate } from '@/lib/format';
 import { now as clock } from '@/lib/server-context';
-import { getParty } from '@/lib/party';
-import { counts, foodTotals, mapLink, MAX_SIBLINGS, partyTitle } from '@/lib/party-logic';
+import { getParty, questions } from '@/lib/party';
+import { canManage } from '@/lib/party-host';
+import { origin } from '@/lib/session';
+import { changedSince, counts, foodTotals, mapLink, MAX_SIBLINGS, partyTitle, publicQuestions } from '@/lib/party-logic';
 import { siteConfig } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
@@ -43,9 +45,20 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
   const status = { yes: t(lang, 'partyStatusYes'), no: t(lang, 'partyStatusNo'), pending: t(lang, 'partyStatusPending') };
   const days = siteConfig().parties?.delete_days_after_party ?? 14;
   const siblings = Array.from({ length: MAX_SIBLINGS }, (_, i) => own?.siblings[i]);
+  const manage = await canManage(p);
+  const qa = publicQuestions(await questions(p.id));
+  const changed = changedSince(p, own?.answeredMs);
+  const changeText = changed.map((w) => w === 'date' ? t(lang, 'partyChangedDate', { v: longDate(day, lang) })
+    : w === 'time' ? t(lang, 'partyChangedTime', { v: time }) : t(lang, 'partyChangedPlace', { v: p.venue })).join('; ');
+  const webcal = `${(await origin()).replace(/^https?:/, 'webcal:')}/api/party/${p.id}/ics?lang=${lang}`;
+  const hasMenu = p.menu.length > 0;
 
   return (
     <div className="party stack">
+      {manage && <p className="manage-bar"><a className="btn secondary small" href={`/${lang}/party/${p.id}/host`} data-testid="party-manage"><Settings2 className="i" size={15} aria-hidden />{t(lang, 'partyManage')}</a></p>}
+      {changed.length > 0 && (
+        <p className="alert warn" role="status" data-testid="party-changed"><BellRing className="i" size={17} aria-hidden />{t(lang, 'partyChanged', { what: changeText })}</p>
+      )}
       <article className="invite-card" data-testid="invite-card">
         <div className="invite-confetti" aria-hidden />
         <p className="invite-eyebrow"><PartyPopper className="i" size={16} aria-hidden />{t(lang, 'partyInvited')}</p>
@@ -66,7 +79,15 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
           <a className="btn secondary" href={`/api/party/${p.id}/ics?lang=${lang}`} data-testid="party-calendar"><CalendarPlus className="i" size={17} aria-hidden />{t(lang, 'partyCalendar')}</a>
         </div>
         {p.rsvpBy && <p className="invite-rsvp">{t(lang, 'partyReplyBy', { date: fullDate(p.rsvpBy, lang) })}</p>}
+        <p className="invite-subscribe"><a href={webcal} data-testid="party-subscribe">{t(lang, 'partySubscribe')}</a> · {t(lang, 'partySubscribeHelp')}</p>
       </article>
+
+      {(p.updates ?? []).length > 0 && (
+        <section className="panel party-updates" data-testid="party-updates">
+          <h2><Megaphone className="i" size={18} aria-hidden /> {t(lang, 'partyUpdates')}</h2>
+          <ul>{(p.updates ?? []).map((u) => <li key={u.id} data-testid="party-update"><time>{u.at.slice(0, 10) === day ? u.at.slice(11) : fullDate(u.at.slice(0, 10), lang)}</time><p>{u.text}</p></li>)}</ul>
+        </section>
+      )}
 
       {sp.ok && chosen && (
         <p className="alert ok" role="status" data-testid="party-thanks"><CheckCircle2 className="i" size={17} aria-hidden />
@@ -95,22 +116,24 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
             <label><input type="radio" name="status" value="yes" defaultChecked={own?.status === 'yes'} required />{t(lang, 'partyYes')}</label>
             <label><input type="radio" name="status" value="no" defaultChecked={own?.status === 'no'} />{t(lang, 'partyNo')}</label>
           </fieldset>
-          <div className="field party-food">
+          {hasMenu && <div className="field party-food">
             <label htmlFor="pf"><Utensils className="i" size={15} aria-hidden /> {t(lang, 'partyFood')}</label>
             <select id="pf" name="food" defaultValue={own?.food ?? ''} data-testid="party-food">
               <option value="">{t(lang, 'partyPickFood')}</option>
               {p.menu.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
-          </div>
+          </div>}
           <details className="party-more" open={!!own?.siblings.length}>
             <summary>{t(lang, 'partySiblings')}</summary>
             {siblings.map((s, i) => (
               <div className="row party-sibling" key={i}>
                 <input type="text" name="sibName" maxLength={30} defaultValue={s?.name ?? ''} aria-label={`${t(lang, 'partySiblingName')} ${i + 1}`} placeholder={t(lang, 'partySiblingName')} data-testid="party-sibling-name" />
-                <select name="sibFood" defaultValue={s?.food ?? ''} aria-label={`${t(lang, 'partyFood')} ${i + 1}`} data-testid="party-sibling-food">
-                  <option value="">{t(lang, 'partyPickFood')}</option>
-                  {p.menu.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
+                {hasMenu ? (
+                  <select name="sibFood" defaultValue={s?.food ?? ''} aria-label={`${t(lang, 'partyFood')} ${i + 1}`} data-testid="party-sibling-food">
+                    <option value="">{t(lang, 'partyPickFood')}</option>
+                    {p.menu.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                ) : <input type="hidden" name="sibFood" value="" />}
               </div>
             ))}
           </details>
@@ -137,20 +160,38 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
             <li key={g.id} data-testid="party-guest" data-child={g.child} data-status={g.status} data-food={g.food ?? ''}>
               <span className="person"><span className="avatar" aria-hidden>{g.child.slice(0, 1).toUpperCase()}</span>
                 <span><strong>{g.child}</strong>{g.status === 'yes' && g.siblings.length > 0 && (
-                  <span className="party-sibs" data-testid="party-siblings"> {t(lang, 'partyWith', { name: g.siblings.map((s) => `${s.name} (${s.food})`).join(', ') })}</span>)}</span></span>
+                  <span className="party-sibs" data-testid="party-siblings"> {t(lang, 'partyWith', { name: g.siblings.map((s) => (s.food ? `${s.name} (${s.food})` : s.name)).join(', ') })}</span>)}</span></span>
               <span className={`party-status-chip s-${g.status}`}>{status[g.status]}{g.status === 'yes' && g.food ? ` · ${g.food}` : ''}</span>
             </li>
           ))}
         </ul>
         {c.kids > 0 && <p className="note">{t(lang, 'partyKids', { n: c.kids })}</p>}
-        {totals.length > 0 && (
+        {hasMenu && totals.length > 0 && (
           <div className="party-totals" data-testid="party-food-totals">
             <h3>{t(lang, 'partyFoodTotals')}</h3>
             <ul>{totals.map((x) => <li key={x.food} data-testid="party-food-total" data-food={x.food} data-n={x.n}><span>{x.food}</span><strong>{x.n}</strong></li>)}</ul>
           </div>
         )}
       </section>
-      <p className="note">{t(lang, 'partyPrivacy', { days })}</p>
+      <section className="panel party-qa" id="qa" data-testid="party-qa">
+        <h2><MessageCircleQuestion className="i" size={18} aria-hidden /> {t(lang, 'partyQA')}</h2>
+        {qa.length > 0 && (
+          <ul className="qa-list">{qa.map((q) => (
+            <li key={q.id} data-testid="party-qa-item"><p className="qa-q">{q.text}</p><p className="qa-a" data-testid="qa-answer">{q.answer}</p></li>
+          ))}</ul>
+        )}
+        {sp.asked && <p className="alert ok" role="status" data-testid="party-asked"><CheckCircle2 className="i" size={17} aria-hidden />{t(lang, 'partyAsked')}</p>}
+        {sp.qerr && <p className="alert danger" role="alert">{t(lang, 'partyErrAsk')}</p>}
+        <form method="post" action={`/api/party/${p.id}/ask`} className="form">
+          <input type="hidden" name="lang" value={lang} />
+          <div className="field"><label htmlFor="pq">{t(lang, 'partyAsk')}</label><textarea id="pq" name="question" rows={2} maxLength={300} required /><span className="help">{t(lang, 'partyAskHelp')}</span></div>
+          <div className="row party-pair">
+            <div className="field"><label htmlFor="pqn">{t(lang, 'partyAskName')}</label><input id="pqn" name="name" type="text" maxLength={30} autoComplete="given-name" defaultValue={own?.parent ?? ''} /></div>
+          </div>
+          <button className="btn secondary" type="submit"><Send className="i" size={16} aria-hidden />{t(lang, 'partyAskBtn')}</button>
+        </form>
+      </section>
+      <p className="note">{t(lang, 'partyNoChat')} {t(lang, 'partyPrivacy', { days })}</p>
     </div>
   );
 }

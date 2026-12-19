@@ -17,6 +17,7 @@ export interface Guest {
   parent?: string;          // who answered (first name)
   note?: string;            // private: only the host sees it
   answeredAt?: string;
+  answeredMs?: number;      // wall clock in ms, to order an answer against later changes
   addedByGuest?: boolean;   // a parent added this child (was not on the host's list)
 }
 
@@ -31,10 +32,43 @@ export interface Party {
   address?: string;
   message?: string;
   rsvpBy?: string;          // 'YYYY-MM-DD'
-  menu: string[];
+  menu: string[];            // may be empty: then nobody is asked for food
   guests: Guest[];
   createdAt: string;
+  kind?: 'birthday';         // the template it was made with (businesses come later)
+  hostKeyHash?: string;      // sha-256 of the private host link key (parties made by any parent)
+  updates?: PartyUpdate[];   // posts from the host, newest first, instead of group chat messages
+  changes?: DetailChange[];  // when the date, time or place changed (so guests who answered are told)
 }
+
+export interface PartyUpdate { id: string; at: string; text: string }
+export type ChangeWhat = 'date' | 'time' | 'place';
+export interface DetailChange { what: ChangeWhat; at: string; ms: number }
+
+/** A family's question: only the host sees it until it is answered, then everyone does. */
+export interface Question { id: string; at: string; text: string; name?: string; answer?: string; answeredAt?: string }
+
+export const MAX_UPDATES = 30;
+export const MAX_QUESTIONS = 100;
+
+/** What changed between the saved party and the host's edit (date, time, place). */
+export function detailChanges(before: Party, after: Party, now: string, ms: number): DetailChange[] {
+  const out: DetailChange[] = [];
+  if (before.start.slice(0, 10) !== after.start.slice(0, 10)) out.push({ what: 'date', at: now, ms });
+  if (before.start.slice(11) !== after.start.slice(11) || (before.end ?? '') !== (after.end ?? '')) out.push({ what: 'time', at: now, ms });
+  if (before.venue !== after.venue || (before.address ?? '') !== (after.address ?? '')) out.push({ what: 'place', at: now, ms });
+  return out;
+}
+
+/** Which details changed after this guest answered (in a stable order). */
+export function changedSince(p: Party, answeredMs?: number): ChangeWhat[] {
+  if (!answeredMs) return [];
+  const seen = new Set((p.changes ?? []).filter((c) => c.ms > answeredMs).map((c) => c.what));
+  return (['date', 'time', 'place'] as const).filter((w) => seen.has(w));
+}
+
+/** Questions everyone may see: answered ones, oldest first. */
+export const publicQuestions = (qs: Question[]) => qs.filter((q) => q.answer).sort((a, b) => a.at.localeCompare(b.at));
 
 export const MAX_GUESTS = 60;
 export const MAX_SIBLINGS = 3;
@@ -76,16 +110,17 @@ export function checkAnswer(p: Party, a: Answer): { ok: true; value: Answer } | 
   const parent = a.parent ? cleanName(a.parent) ?? undefined : undefined;
   const note = cleanText(a.note ?? '', 300) || undefined;
   if (a.status === 'no') return { ok: true, value: { status: 'no', parent, note, siblings: [], adults: 0 } };
-  if (!a.food || !p.menu.includes(a.food)) return { ok: false, error: 'food' };
+  const needFood = p.menu.length > 0;
+  if (needFood && (!a.food || !p.menu.includes(a.food))) return { ok: false, error: 'food' };
   const siblings: Sibling[] = [];
   for (const s of (a.siblings ?? []).slice(0, MAX_SIBLINGS)) {
     if (!s.name.trim() && !s.food) continue;
     const name = cleanName(s.name);
-    if (!name || !p.menu.includes(s.food)) return { ok: false, error: 'sibling' };
-    siblings.push({ name, food: s.food });
+    if (!name || (needFood && !p.menu.includes(s.food))) return { ok: false, error: 'sibling' };
+    siblings.push({ name, food: needFood ? s.food : '' });
   }
   const adults = Math.max(0, Math.min(4, Math.floor(Number(a.adults) || 0)));
-  return { ok: true, value: { status: 'yes', food: a.food, siblings, adults, parent, note } };
+  return { ok: true, value: { status: 'yes', food: needFood ? a.food : undefined, siblings, adults, parent, note } };
 }
 
 /** Applies a checked answer to a guest (a new answer replaces the old one completely). */
@@ -135,15 +170,18 @@ export function partyIcs(p: Party, url: string, title: string, nowIso: string): 
   }
   const stamp = nowIso.replace(/[-:]/g, '').slice(0, 15) + 'Z';
   const location = [p.venue, p.address].filter(Boolean).join(', ');
+  const news = (p.updates ?? []).slice(0, 5).map((u) => u.text);
+  const description = [...news, url].join('\n\n');
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kiddu//Party//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    `X-WR-CALNAME:${icsText(title)}`, 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H',
     'BEGIN:VTIMEZONE', 'TZID:Europe/Madrid',
     'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST', 'DTSTART:19700329T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT',
     'BEGIN:STANDARD', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD',
     'END:VTIMEZONE',
-    'BEGIN:VEVENT', `UID:party-${p.id}@kiddu`, `DTSTAMP:${stamp}`,
+    'BEGIN:VEVENT', `UID:party-${p.id}@kiddu`, `DTSTAMP:${stamp}`, `SEQUENCE:${(p.changes ?? []).length}`,
     `DTSTART;TZID=Europe/Madrid:${startLocal}`, `DTEND;TZID=Europe/Madrid:${endLocal}`,
-    `SUMMARY:${icsText(title)}`, `LOCATION:${icsText(location)}`, `DESCRIPTION:${icsText(url)}`, `URL:${url}`,
+    `SUMMARY:${icsText(title)}`, `LOCATION:${icsText(location)}`, `DESCRIPTION:${icsText(description)}`, `URL:${url}`,
     'END:VEVENT', 'END:VCALENDAR', '',
   ].join('\r\n');
 }

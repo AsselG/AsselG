@@ -34,7 +34,7 @@ export default async function Parties({ params, searchParams }: { params: Promis
         {sp.error && <p className="alert danger" role="alert" data-testid="party-admin-error">Check the fields: name, a valid date and time, the place and at least one food choice are needed.</p>}
         <form method="post" action="/api/admin/party" className="form">
           <input type="hidden" name="lang" value={lang} /><input type="hidden" name="action" value="create" />
-          <PartyFields />
+          <PartyFields lang={lang} menuRequired />
           <div className="field"><label htmlFor="children">Invited children (optional now, one per line)</label><textarea id="children" name="children" rows={4} /></div>
           <button className="btn" type="submit">Create party</button>
         </form>

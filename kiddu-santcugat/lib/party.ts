@@ -2,13 +2,25 @@ import 'server-only';
 import { store } from './store';
 import { siteConfig } from './config';
 import { newToken } from './social';
-import { applyAnswer, MAX_GUESTS, partyExpired, type Answer, type Guest, type Party } from './party-logic';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { applyAnswer, detailChanges, MAX_GUESTS, MAX_QUESTIONS, MAX_UPDATES, partyExpired, type Answer, type Guest, type Party, type Question } from './party-logic';
 
 // The party document holds what the host writes; each family's answer is its own document,
 // so two parents answering at the same moment never overwrite each other.
 const pKey = (id: string) => `party:${id}`;
 const aPrefix = (id: string) => `partyans:${id}:`;
 const aKey = (id: string, guestId: string) => `${aPrefix(id)}${guestId}`;
+const qPrefix = (id: string) => `partyq:${id}:`;
+const qKey = (id: string, qid: string) => `${qPrefix(id)}${qid}`;
+const dayKey = (day: string) => `partynew:${day}`;
+
+const hash = (key: string) => createHash('sha256').update(key).digest('hex');
+/** True when `key` is this party's private host key. */
+export function hostKeyMatches(p: Party, key: string | undefined): boolean {
+  if (!key || !p.hostKeyHash) return false;
+  const a = Buffer.from(hash(key), 'hex'), b = Buffer.from(p.hostKeyHash, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 type Stored = Omit<Party, 'guests'> & { invited: { id: string; child: string }[] };
 
@@ -46,11 +58,61 @@ export async function saveParty(p: Party): Promise<void> {
   await store().set(pKey(p.id), { ...rest, invited } satisfies Stored);
 }
 
-export async function createParty(input: Omit<Party, 'id' | 'guests' | 'createdAt'>, now: string): Promise<Party> {
+type PartyInput = Omit<Party, 'id' | 'guests' | 'createdAt' | 'hostKeyHash' | 'updates' | 'changes'>;
+
+export async function createParty(input: PartyInput, now: string): Promise<Party> {
   const p: Party = { ...input, id: newToken(12), guests: [], createdAt: now };
   await saveParty(p);
   return p;
 }
+
+/**
+ * A party made by any parent (no account): returns the private host key, shown once as a link.
+ * Only its hash is stored. Null when today's limit of new parties (config) is reached.
+ */
+export async function createHostedParty(input: PartyInput, guests: string[], now: string): Promise<{ party: Party; hostKey: string } | null> {
+  const limit = Number(siteConfig().parties?.max_new_per_day ?? 200);
+  const day = now.slice(0, 10);
+  const made = (await store().get<number>(dayKey(day))) ?? 0;
+  if (made >= limit) return null;
+  await store().set(dayKey(day), made + 1);
+  const hostKey = newToken(18);
+  const p: Party = { ...input, id: newToken(12), createdAt: now, hostKeyHash: hash(hostKey), guests: guests.slice(0, MAX_GUESTS).map(newGuest) };
+  await saveParty(p);
+  return { party: p, hostKey };
+}
+
+/** The host edits details: date/time/place changes are remembered so guests who answered are told. */
+export async function updateDetails(p: Party, next: PartyInput, now: string): Promise<void> {
+  const after = { ...p, ...next };
+  await saveParty({ ...after, changes: [...(p.changes ?? []), ...detailChanges(p, after, now, Date.now())].slice(-20) });
+}
+
+export async function postUpdate(p: Party, text: string, now: string): Promise<void> {
+  const u = { id: newToken(6), at: now, text };
+  await saveParty({ ...p, updates: [u, ...(p.updates ?? [])].slice(0, MAX_UPDATES) });
+}
+export async function deleteUpdate(p: Party, uid: string): Promise<void> {
+  await saveParty({ ...p, updates: (p.updates ?? []).filter((u) => u.id !== uid) });
+}
+
+export async function questions(id: string): Promise<Question[]> {
+  const keys = await store().list(qPrefix(id));
+  const out = await Promise.all(keys.map((k) => store().get<Question>(k)));
+  return out.filter((q): q is Question => !!q).sort((a, b) => a.at.localeCompare(b.at));
+}
+/** A family asks the host. Each question is its own document, like answers. False when the party has too many. */
+export async function ask(p: Party, text: string, name: string | undefined, now: string): Promise<boolean> {
+  if ((await store().list(qPrefix(p.id))).length >= MAX_QUESTIONS) return false;
+  const q: Question = { id: newToken(6), at: now, text, name };
+  await store().set(qKey(p.id, q.id), q);
+  return true;
+}
+export async function answerQuestion(partyId: string, qid: string, answer: string, now: string): Promise<void> {
+  const q = await store().get<Question>(qKey(partyId, qid));
+  if (q) await store().set(qKey(partyId, qid), { ...q, answer, answeredAt: now });
+}
+export async function deleteQuestion(partyId: string, qid: string) { await store().del(qKey(partyId, qid)); }
 
 export const newGuest = (child: string): Guest => blank(newToken(6), child);
 
@@ -67,7 +129,7 @@ export async function answer(p: Party, guestId: string | null, newChild: string 
     }
   }
   if (!g) return null;
-  const next = applyAnswer(g, a, now);
+  const next = { ...applyAnswer(g, a, now), answeredMs: Date.now() };
   await store().set(aKey(p.id, g.id), next);
   return next;
 }
@@ -75,7 +137,7 @@ export async function answer(p: Party, guestId: string | null, newChild: string 
 export async function clearAnswer(partyId: string, guestId: string) { await store().del(aKey(partyId, guestId)); }
 
 export async function deleteParty(id: string) {
-  for (const k of await store().list(aPrefix(id))) await store().del(k);
+  for (const k of [...await store().list(aPrefix(id)), ...await store().list(qPrefix(id))]) await store().del(k);
   await store().del(pKey(id));
 }
 

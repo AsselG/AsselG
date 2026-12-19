@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyAnswer, checkAnswer, counts, foodTotals, mapLink, parseMenu, partyExpired, partyIcs, partyTitle, type Guest, type Party } from '../../lib/party-logic';
+import { applyAnswer, changedSince, checkAnswer, counts, detailChanges, foodTotals, mapLink, parseMenu, partyExpired, partyIcs, partyTitle, publicQuestions, type Guest, type Party } from '../../lib/party-logic';
+import { readDetails } from '../../lib/party-form';
 
 const guest = (child: string, extra: Partial<Guest> = {}): Guest => ({ id: child.toLowerCase(), child, status: 'pending', siblings: [], adults: 0, ...extra });
 const party = (extra: Partial<Party> = {}): Party => ({
@@ -87,5 +88,41 @@ describe('partyIcs and links', () => {
     expect(mapLink(party())).toBe('https://www.google.com/maps/search/?api=1&query=Salting%20Rub%C3%AD');
     expect(partyTitle(party(), 'en')).toBe('Laia is turning 7!');
     expect(partyTitle(party({ age: undefined }), 'en')).toBe("Laia's birthday party");
+  });
+});
+
+describe('events made by any parent (feature 19)', () => {
+  it('needs no food when the party has no food choices', () => {
+    expect(checkAnswer(party({ menu: [] }), { status: 'yes' })).toMatchObject({ ok: true, value: { food: undefined } });
+    const r = checkAnswer(party({ menu: [] }), { status: 'yes', siblings: [{ name: 'Ona', food: '' }] });
+    expect(r.ok && r.value.siblings).toEqual([{ name: 'Ona', food: '' }]);
+  });
+  it('records which details changed', () => {
+    const before = party();
+    expect(detailChanges(before, { ...before, start: '2027-01-15T18:00' }, 'n', 5).map((c) => c.what)).toEqual(['time']);
+    expect(detailChanges(before, { ...before, start: '2027-01-16T17:30', venue: 'Parc' }, 'n', 5).map((c) => c.what)).toEqual(['date', 'place']);
+    expect(detailChanges(before, { ...before, message: 'socks' }, 'n', 5)).toEqual([]);
+  });
+  it('tells a guest only about changes after their answer', () => {
+    const p = party({ changes: [{ what: 'place', at: 'a', ms: 100 }, { what: 'time', at: 'b', ms: 300 }] });
+    expect(changedSince(p, 200)).toEqual(['time']);
+    expect(changedSince(p, 50)).toEqual(['time', 'place']);
+    expect(changedSince(p, undefined)).toEqual([]);
+  });
+  it('shows only answered questions, oldest first', () => {
+    const qs = [{ id: 'b', at: '2', text: 'B?', answer: 'b' }, { id: 'x', at: '0', text: 'X?' }, { id: 'a', at: '1', text: 'A?', answer: 'a' }];
+    expect(publicQuestions(qs).map((q) => q.id)).toEqual(['a', 'b']);
+  });
+  it('lists every missing field and keeps the menu optional for parents', () => {
+    const get = (v: Record<string, string>) => (k: string) => v[k] ?? '';
+    expect(readDetails(get({ time: '17:30' }))).toEqual({ ok: false, missing: ['honoree', 'date', 'venue'] });
+    expect(readDetails(get({ honoree: 'Laia', date: '2027-01-15', time: '17:30', venue: 'Salting Rubí' })).ok).toBe(true);
+    expect(readDetails(get({ honoree: 'Laia', date: '2027-01-15', time: '17:30', venue: 'Salting Rubí' }), true)).toEqual({ ok: false, missing: ['menu'] });
+  });
+  it('puts host updates in the calendar entry and counts changes as its sequence', () => {
+    const ics = partyIcs(party({ updates: [{ id: 'u', at: 'n', text: 'Bring grip socks' }], changes: [{ what: 'time', at: 'n', ms: 1 }] }), 'https://x/p', 't', '2026-11-11T10:00:00Z');
+    expect(ics).toContain('DESCRIPTION:Bring grip socks\\n\\nhttps://x/p');
+    expect(ics).toContain('SEQUENCE:1');
+    expect(ics).toContain('REFRESH-INTERVAL;VALUE=DURATION:PT1H');
   });
 });

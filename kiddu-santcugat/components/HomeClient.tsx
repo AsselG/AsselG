@@ -6,7 +6,7 @@ import type { CardView } from '@/lib/view';
 import type { Key } from '@/lib/i18n';
 import { distanceKm } from '@/lib/geo';
 import { distanceLabel } from '@/lib/format';
-import { Baby, CloudRain, Clock, Euro, House, Info, LocateFixed, MapPin, TriangleAlert, Users, X } from 'lucide-react';
+import { Baby, CloudRain, Clock, Euro, House, Info, LocateFixed, MapPin, PartyPopper, Plus, TriangleAlert, Users, X } from 'lucide-react';
 import { ThemeIcon } from './Icons';
 
 const MapView = dynamic(() => import('./MapView'), { ssr: false, loading: () => <div style={{ height: '100%' }} /> });
@@ -23,6 +23,7 @@ interface Props {
   rainy: boolean;
   demo: boolean;
   plans: { id: string; title: string; lat: number | null; lng: number | null; when: string; going: string; role: string }[];
+  events: { id: string; title: string; when: string; venue: string; role: 'host' | 'guest'; summary: string }[];
 }
 
 function href(lang: Lang, f: Filters, patch: Partial<Record<keyof Filters, unknown>>): string {
@@ -75,7 +76,31 @@ export default function HomeClient(p: Props) {
         <span className="live">{d.liveMap.replace('{n}', String(cards.length))}</span>
         <h1 data-testid="area-name">{p.areaName}</h1>
         <p>{d.tagline}</p>
+        <p className="head-actions"><a className="btn" href={`/${p.lang}/create`} data-testid="create-event"><Plus className="i" size={18} aria-hidden />{d.evCreate}</a></p>
       </div>
+      <a className="fab-create" href={`/${p.lang}/create`} aria-label={d.evCreate}><Plus size={26} aria-hidden /></a>
+
+      {p.events.length > 0 && (
+        <section data-testid="my-events" className="my-plans">
+          <div className="section-head"><h2>{d.myEvents}</h2></div>
+          <ul className="list two">
+            {p.events.map((ev) => (
+              <li key={ev.id} className="card" data-testid="my-event" data-role={ev.role}>
+                <div className="badge t-party-badge" aria-hidden><PartyPopper size={20} /></div>
+                <div>
+                  <div className="theme-label" style={{ color: 'var(--accent)' }}>{ev.role === 'host' ? d.myEventHost : d.myEventGuest}</div>
+                  <h3><a href={ev.role === 'host' ? `/${p.lang}/party/${ev.id}/host` : `/${p.lang}/party/${ev.id}`}>{ev.title}</a></h3>
+                  <div className="meta">
+                    <span><Clock className="i" size={14} aria-hidden />{ev.when}</span>
+                    <span><MapPin className="i" size={14} aria-hidden />{ev.venue}</span>
+                    <span><Users className="i" size={14} aria-hidden />{ev.summary}</span>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {p.plans.length > 0 && (
         <section data-testid="my-plans" className="my-plans">
