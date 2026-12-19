@@ -158,6 +158,15 @@ export async function deleteParty(id: string) {
   await store().del(pKey(id));
 }
 
+/** Deletes the party (with answers, questions and picture) when it is past its deletion date. */
+export async function purgePartyIfExpired(id: string, now: string): Promise<boolean> {
+  const s = await store().get<Stored>(pKey(id));
+  if (!s || !partyExpired({ ...s, guests: [] }, now, deleteDays())) return false;
+  await deleteParty(id);
+  return true;
+}
+export const partyExists = async (id: string) => !!(await store().get<Stored>(pKey(id)));
+
 export async function listParties(now: string): Promise<Party[]> {
   const ids = (await store().list('party:')).map((k) => k.slice('party:'.length));
   const all = await Promise.all(ids.map((id) => getParty(id, now)));

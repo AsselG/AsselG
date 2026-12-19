@@ -179,6 +179,14 @@ export async function getPlan(id: string, now: string): Promise<Plan | null> {
   return plan;
 }
 
+/** Deletes the plan when it is past its deletion date (config plans.delete_days_after_plan). */
+export async function purgePlanIfExpired(id: string, now: string): Promise<boolean> {
+  const plan = await store().get<Plan>(pKey(id));
+  if (!plan || !planExpired(plan, now, siteConfig().plans.delete_days_after_plan)) return false;
+  await store().del(pKey(id));
+  return true;
+}
+
 export async function addRsvp(plan: Plan, firstName: string, status: Rsvp['status'], profileId: string | undefined, now: string): Promise<boolean> {
   const same = (r: Rsvp) => (profileId ? r.profileId === profileId : !r.profileId && r.firstName.toLowerCase() === firstName.toLowerCase());
   const existing = plan.rsvps.find(same);
