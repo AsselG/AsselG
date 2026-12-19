@@ -302,7 +302,7 @@ textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; bord
 .invite-message { margin: 14px 0 0; font-size: 15.5px; line-height: 1.45; white-space: pre-line; }
 .invite-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .invite-actions .btn { flex: 1 1 160px; }
-.invite-btn { background: #fff; color: var(--accent-ink); box-shadow: 0 10px 24px -12px rgba(0,0,0,.45); }
+.invite-btn { background: #fff; color: #4434d8; /* always on white, so not the theme accent */ box-shadow: 0 10px 24px -12px rgba(0,0,0,.45); }
 .invite-actions .btn.secondary { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.4); }
 .invite-rsvp { margin: 12px 0 0; font-size: 14px; font-weight: 600; opacity: .92; }
 .alert { display: flex; align-items: flex-start; gap: 8px; }
