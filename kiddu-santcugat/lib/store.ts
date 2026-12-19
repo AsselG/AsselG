@@ -30,17 +30,25 @@ class FileKV implements KV {
   }
 }
 
-class BlobsKV implements KV {
-  private store: Promise<import('@netlify/blobs').Store> | null = null;
+type BlobStore = Pick<import('@netlify/blobs').Store, 'get' | 'getMetadata' | 'setJSON' | 'delete' | 'list'>;
+
+export class BlobsKV implements KV {
+  private store: Promise<BlobStore> | null = null;
   /** siteID + token let the pipeline write to the hosted store from outside Netlify (a laptop, GitHub Actions). */
-  constructor(private remote?: { siteID: string; token: string }) {}
-  private get s() {
-    this.store ??= import('@netlify/blobs').then((m) => this.remote
+  /** `open` is for tests: a fake store instead of Netlify's. */
+  constructor(private remote?: { siteID: string; token: string }, private open?: () => Promise<BlobStore>) {}
+  private get s(): Promise<BlobStore> {
+    this.store ??= this.open ? this.open() : import('@netlify/blobs').then((m) => this.remote
       ? m.getStore({ name: 'kiddu', siteID: this.remote.siteID, token: this.remote.token, consistency: 'strong' })
       : m.getStore({ name: 'kiddu', consistency: 'strong' }));
     return this.store;
   }
-  async get<T>(key: string) { return ((await (await this.s).get(key, { type: 'json' })) as T | null) ?? null; }
+  /** Ask for metadata first: inside Netlify functions get() on a missing key never resolves, getMetadata() answers null. */
+  async get<T>(key: string) {
+    const s = await this.s;
+    if (!(await s.getMetadata(key))) return null;
+    return ((await s.get(key, { type: 'json' })) as T | null) ?? null;
+  }
   async set(key: string, value: unknown) { await (await this.s).setJSON(key, value); }
   async del(key: string) { await (await this.s).delete(key); }
   async list(prefix: string) {
