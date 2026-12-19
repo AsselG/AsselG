@@ -62,7 +62,7 @@ export function cleanText(raw: unknown, max: number): string {
 }
 
 /** A plan lives until `deleteDays` days after its date. */
-export function planExpired(plan: Plan, now: string, deleteDays: number): boolean {
+export function planExpired(plan: Pick<Plan, 'start'>, now: string, deleteDays: number): boolean {
   return daysBetween(dateOf(plan.start), dateOf(now)) > deleteDays;
 }
 export function planUpcoming(plan: Plan, now: string): boolean {

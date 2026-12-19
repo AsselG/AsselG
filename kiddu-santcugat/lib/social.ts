@@ -1,10 +1,10 @@
 import 'server-only';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { store } from './store';
 import { siteConfig } from './config';
 import {
   canViewPlan, goingCount, planExpired, planRole, planUpcoming,
-  type Audience, type CasalChoice, type Group, type Plan, type PlanRole, type Profile, type Rsvp,
+  type Audience, type CasalChoice, type Group, type GroupMember, type Plan, type PlanRole, type Profile, type Rsvp,
 } from './social-logic';
 import type { Lang, Theme } from './types';
 
@@ -15,6 +15,17 @@ const pKey = (id: string) => `plan:${id}`;
 const fKey = (id: string) => `profile:${id}`;
 const fiKey = (t: string) => `pinvite:${t}`;
 const frKey = (t: string) => `recovery:${t}`;
+// Each class member and each playdate answer is its own document, so parents who join or answer
+// at the same moment never overwrite each other (the class and plan documents hold only what one person edits).
+const mPrefix = (gid: string) => `gmember:${gid}:`;
+const mKey = (gid: string, pid: string) => `${mPrefix(gid)}${pid}`;
+const rPrefix = (planId: string) => `rsvp:${planId}:`;
+/** One answer per family profile, or per first name (any case) for answers without a profile. */
+const rKey = (planId: string, profileId: string | undefined, firstName: string) =>
+  `${rPrefix(planId)}${profileId ? `f-${profileId}` : `n-${createHash('sha256').update(firstName.toLowerCase()).digest('hex').slice(0, 20)}`}`;
+type StoredGroup = Omit<Group, 'members'>;
+type StoredPlan = Omit<Plan, 'rsvps'>;
+type StoredRsvp = Rsvp & { since: number };
 
 // ---------- profiles ----------
 export interface ProfileInput { firstName: string; kidAges: number[]; interests: Theme[]; languages: Lang[] }
@@ -53,37 +64,45 @@ export async function rotateRecovery(p: Profile) {
 // ---------- groups ----------
 export async function createGroup(name: string, now: string): Promise<Group> {
   const g: Group = { id: newToken(12), name, inviteToken: newToken(), createdAt: now, members: [] };
-  await store().set(gKey(g.id), g);
+  await store().set(gKey(g.id), { id: g.id, name, inviteToken: g.inviteToken, createdAt: now } satisfies StoredGroup);
   await store().set(giKey(g.inviteToken), g.id);
   return g;
 }
-export const groupById = (id: string) => store().get<Group>(gKey(id));
+export async function groupById(id: string): Promise<Group | null> {
+  const g = await store().get<StoredGroup>(gKey(id));
+  if (!g) return null;
+  const members = await Promise.all((await store().list(mPrefix(id))).map((k) => store().get<GroupMember>(k)));
+  return { ...g, members: members.filter((m): m is GroupMember => !!m).sort((a, b) => a.joinedAt.localeCompare(b.joinedAt)) };
+}
 export async function groupByInvite(token: string): Promise<Group | null> {
   const id = await store().get<string>(giKey(token));
   return id ? groupById(id) : null;
 }
 export async function joinGroup(g: Group, p: Profile, now: string) {
-  if (!g.members.some((m) => m.id === p.id)) { g.members.push({ id: p.id, joinedAt: now }); await store().set(gKey(g.id), g); }
+  if (!(await store().get<GroupMember>(mKey(g.id, p.id)))) await store().set(mKey(g.id, p.id), { id: p.id, joinedAt: now } satisfies GroupMember);
   if (!p.groupIds.includes(g.id)) { p.groupIds.push(g.id); await saveProfile(p); }
 }
 
-async function allPlanDocs(): Promise<Plan[]> {
+async function allPlanDocs(): Promise<StoredPlan[]> {
   const keys = await store().list('plan:');
-  return (await Promise.all(keys.map((k) => store().get<Plan>(k)))).filter((p): p is Plan => !!p);
+  return (await Promise.all(keys.map((k) => store().get<StoredPlan>(k)))).filter((p): p is StoredPlan => !!p);
 }
+const savePlanDoc = (plan: StoredPlan | Plan) => { const { rsvps: _, ...doc } = plan as Plan; return store().set(pKey(plan.id), doc); };
+async function deletePlan(id: string) {
+  for (const k of await store().list(rPrefix(id))) await store().del(k);
+  await store().del(pKey(id));
+}
+/** Removes one family's answer from a plan (its answers always use the profile key). */
+const dropProfileRsvp = (planId: string, profileId: string) => store().del(`${rPrefix(planId)}f-${profileId}`);
 
 /** Removes the family from one group and from every answer in that group's plans. */
 export async function leaveGroup(g: Group, p: Profile): Promise<void> {
-  g.members = g.members.filter((m) => m.id !== p.id);
-  await store().set(gKey(g.id), g);
+  await store().del(mKey(g.id, p.id));
   p.groupIds = p.groupIds.filter((id) => id !== g.id);
   await saveProfile(p);
   for (const plan of (await allPlanDocs()).filter((x) => x.groupId === g.id)) {
-    const before = plan.rsvps.length;
-    plan.rsvps = plan.rsvps.filter((r) => r.profileId !== p.id);
-    const organiserLeft = plan.organiserProfileId === p.id;
-    if (organiserLeft) { plan.organiserName = ''; plan.organiserProfileId = undefined; }
-    if (organiserLeft || plan.rsvps.length !== before) await store().set(pKey(plan.id), plan);
+    await dropProfileRsvp(plan.id, p.id);
+    if (plan.organiserProfileId === p.id) { plan.organiserName = ''; plan.organiserProfileId = undefined; await savePlanDoc(plan); }
   }
 }
 
@@ -120,15 +139,15 @@ export async function declineRequest(me: Profile, fromId: string) {
 
 /** Erases the family: profile, class membership, connections, answers, and the plans it organised. */
 export async function deleteFamily(p: Profile): Promise<void> {
+  // Plans it organised go first: leaving a class would otherwise blank the organiser and keep the plan.
+  for (const plan of await allPlanDocs()) {
+    if (plan.organiserProfileId === p.id) await deletePlan(plan.id);
+    else await dropProfileRsvp(plan.id, p.id);
+  }
   for (const gid of [...p.groupIds]) { const g = await groupById(gid); if (g) await leaveGroup(g, p); }
   for (const fid of p.friendIds) {
     const f = await profileById(fid);
     if (f) { f.friendIds = f.friendIds.filter((id) => id !== p.id); await saveProfile(f); }
-  }
-  for (const plan of await allPlanDocs()) {
-    if (plan.organiserProfileId === p.id) { await store().del(pKey(plan.id)); continue; }
-    const kept = plan.rsvps.filter((r) => r.profileId !== p.id);
-    if (kept.length !== plan.rsvps.length) { plan.rsvps = kept; await store().set(pKey(plan.id), plan); }
   }
   for (const other of await Promise.all((await store().list('profile:')).map((k) => store().get<Profile>(k)))) {
     if (other && other.requestIds.includes(p.id)) { other.requestIds = other.requestIds.filter((id) => id !== p.id); await saveProfile(other); }
@@ -163,42 +182,46 @@ export async function createPlan(p: NewPlan, now: string): Promise<Plan> {
   const plan: Plan = {
     id: newToken(), organiserToken: newToken(), organiserName: p.organiserName, organiserProfileId: p.organiserProfileId,
     title: p.title, itemId: p.itemId, address: p.address, groupId: p.groupId, audience: p.audience, invited: p.invited,
-    start: p.start, note: p.note, createdAt: now, cancelled: false,
-    rsvps: [{ id: newToken(6), firstName: p.organiserName, status: 'going', profileId: p.organiserProfileId, at: now }],
+    start: p.start, note: p.note, createdAt: now, cancelled: false, rsvps: [],
   };
-  await store().set(pKey(plan.id), plan);
-  return plan;
+  await savePlanDoc(plan);
+  await addRsvp(plan, p.organiserName, 'going', p.organiserProfileId, now);
+  return (await readPlan(plan.id))!;
 }
 
 /** Loads a plan; plans past the retention period are deleted on first access. */
 export async function getPlan(id: string, now: string): Promise<Plan | null> {
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(id)) return null;
-  const plan = await store().get<Plan>(pKey(id));
+  const plan = await readPlan(id);
   if (!plan) return null;
-  if (planExpired(plan, now, siteConfig().plans.delete_days_after_plan)) { await store().del(pKey(id)); return null; }
+  if (planExpired(plan, now, siteConfig().plans.delete_days_after_plan)) { await deletePlan(id); return null; }
   return plan;
 }
+async function readPlan(id: string): Promise<Plan | null> {
+  const doc = await store().get<StoredPlan>(pKey(id));
+  if (!doc) return null;
+  const rs = (await Promise.all((await store().list(rPrefix(id))).map((k) => store().get<StoredRsvp>(k)))).filter((r): r is StoredRsvp => !!r);
+  return { ...doc, rsvps: rs.sort((a, b) => a.since - b.since).map(({ since: _, ...r }) => r) };
+}
 
+export const planExists = async (id: string) => !!(await store().get<StoredPlan>(pKey(id)));
 /** Deletes the plan when it is past its deletion date (config plans.delete_days_after_plan). */
 export async function purgePlanIfExpired(id: string, now: string): Promise<boolean> {
-  const plan = await store().get<Plan>(pKey(id));
+  const plan = await store().get<StoredPlan>(pKey(id));
   if (!plan || !planExpired(plan, now, siteConfig().plans.delete_days_after_plan)) return false;
-  await store().del(pKey(id));
+  await deletePlan(id);
   return true;
 }
 
 export async function addRsvp(plan: Plan, firstName: string, status: Rsvp['status'], profileId: string | undefined, now: string): Promise<boolean> {
-  const same = (r: Rsvp) => (profileId ? r.profileId === profileId : !r.profileId && r.firstName.toLowerCase() === firstName.toLowerCase());
-  const existing = plan.rsvps.find(same);
-  if (existing) { existing.status = status; existing.at = now; }
-  else {
-    if (plan.rsvps.length >= siteConfig().plans.max_rsvps_per_plan) return false;
-    plan.rsvps.push({ id: newToken(6), firstName, status, profileId, at: now });
-  }
-  await store().set(pKey(plan.id), plan);
+  const key = rKey(plan.id, profileId, firstName);
+  const existing = await store().get<StoredRsvp>(key);
+  if (existing) { await store().set(key, { ...existing, status, at: now } satisfies StoredRsvp); return true; }
+  if ((await store().list(rPrefix(plan.id))).length >= siteConfig().plans.max_rsvps_per_plan) return false;
+  await store().set(key, { id: newToken(6), firstName, status, profileId, at: now, since: Date.now() } satisfies StoredRsvp);
   return true;
 }
-export async function cancelPlan(plan: Plan) { plan.cancelled = true; await store().set(pKey(plan.id), plan); }
+export async function cancelPlan(plan: Plan) { await savePlanDoc({ ...plan, cancelled: true }); }
 
 async function livePlans(now: string): Promise<Plan[]> {
   const out: Plan[] = [];

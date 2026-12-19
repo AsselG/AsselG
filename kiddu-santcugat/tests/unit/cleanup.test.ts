@@ -41,7 +41,8 @@ describe('purgeExpired', () => {
     const keys = [...await store().list('')].sort();
     expect(keys.filter((k) => k.includes(old.id))).toEqual([]);
     expect(await store().getBytes(`partyimg:${old.id}`)).toBeNull();
-    expect(keys).not.toContain(`plan:${oldPlan.id}`);
+    expect(keys.filter((k) => k.includes(oldPlan.id))).toEqual([]); // the plan and its answers
+    expect(keys.some((k) => k.startsWith(`rsvp:${livePlan.id}:`))).toBe(true);
     expect(keys).not.toContain('partyans:ghostparty01:x');
     expect(keys).not.toContain('partynew:2026-09-20');
     expect(keys).toContain(`party:${live.id}`);
