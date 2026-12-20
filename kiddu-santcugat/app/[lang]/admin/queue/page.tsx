@@ -25,7 +25,7 @@ export default async function Queue({ params, searchParams }: { params: Promise<
           {drafts.map((d) => (
             <li key={d.id} className="card" style={{ gridTemplateColumns: '1fr', cursor: 'default' }} data-testid="draft" data-title={firstText(d.item.title)}>
               <div>
-                <div className="theme-label" style={{ color: d.confidence >= 0.9 ? 'var(--sport)' : d.confidence >= 0.6 ? 'var(--fun)' : 'var(--danger)' }}>
+                <div className="theme-label" style={{ color: d.confidence >= 0.9 ? 'var(--sport-ink)' : d.confidence >= 0.6 ? 'var(--fun-ink)' : 'var(--danger)' }}>
                   {Math.round(d.confidence * 100)}% confidence · <span data-testid="draft-sources">{d.sources.length} source{d.sources.length === 1 ? '' : 's'}</span>
                 </div>
                 <h3>{firstText(d.item.title)}</h3>

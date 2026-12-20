@@ -49,7 +49,7 @@ export default async function Dashboard({ params }: { params: Promise<{ lang: st
       <section className="panel">
         <h2>Sources</h2>
         {sources.size === 0 ? <p className="note">No source has been read yet.</p> : (
-          <table className="admin-table">
+          <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="Sources table (scrolls sideways)"><table className="admin-table">
             <thead><tr><th>Source</th><th>Status</th><th>Last read</th><th>Found</th></tr></thead>
             <tbody>
               {[...sources.values()].map((s) => (
@@ -60,7 +60,7 @@ export default async function Dashboard({ params }: { params: Promise<{ lang: st
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         <p className="note">Sources are listed in config/sources.yaml. Add or switch them off there.</p>
       </section>

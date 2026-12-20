@@ -18,7 +18,7 @@ export default async function Runs({ params }: { params: Promise<{ lang: string 
     <div className="stack">
       <div className="page-head"><h1>Runs</h1><p>Every pipeline run with its counts and AI cost.</p></div>
       <AdminNav lang={lang} active="runs" pending={pending.length} />
-      <div className="panel" style={{ overflowX: 'auto' }}>
+      <div className="panel" style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Runs table (scrolls sideways)">
         <table className="admin-table">
           <thead><tr><th>Started</th>{cols.map((c) => <th key={c}>{c}</th>)}<th>AI calls</th><th>Cost</th><th>Notes</th></tr></thead>
           <tbody>

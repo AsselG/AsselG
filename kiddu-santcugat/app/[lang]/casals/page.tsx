@@ -59,7 +59,7 @@ export default async function Casals({ params, searchParams }: { params: Promise
             const th = c.themes[0];
             return (
               <li key={c.id} className={`casal-card t-${th}`} data-testid="casal-card" data-id={c.id} data-name={pick(c.name, lang)}>
-                <div className="eyebrow" style={{ color: 'var(--c)' }}><ThemeIcon theme={th} size={16} />{c.themes.map((x) => t(lang, `theme_${x}` as const)).join(' · ')}</div>
+                <div className="eyebrow" style={{ color: 'var(--c-ink, var(--c))' }}><ThemeIcon theme={th} size={16} />{c.themes.map((x) => t(lang, `theme_${x}` as const)).join(' · ')}</div>
                 <h3>{pick(c.name, lang)}</h3>
                 <div className="meta">
                   <span>{c.provider} · {c.town}</span>

@@ -32,7 +32,7 @@ export default function HostPanel({ p, lang, questions, origin, guestLang, days,
     <>
       <section className="panel" data-testid="party-share">
         <h2>{t(lang, 'hostShare')}</h2>
-        <p className="note" style={{ marginTop: 0 }}>{t(lang, 'hostGuestLang')} {(['ca', 'es', 'en'] as const).map((l, i) => <span key={l}>{i > 0 && ' · '}{l === guestLang ? <strong>{LANG_WORD[l]}</strong> : <a href={`?gl=${l}`}>{LANG_WORD[l]}</a>}</span>)}</p>
+        <p className="note" style={{ marginTop: 0 }}>{t(lang, 'hostGuestLang')} <span className="chips" style={{ display: 'inline-flex', marginTop: 6 }}>{(['ca', 'es', 'en'] as const).map((l) => <a key={l} className="chip toggle" href={`?gl=${l}`} aria-current={l === guestLang}>{LANG_WORD[l]}</a>)}</span></p>
         <div className="field">
           <label htmlFor="invite-link">{t(lang, 'hostInviteLink')}</label>
           <div className="copybox"><input id="invite-link" type="text" readOnly value={link} data-testid="party-link" /><a className="btn secondary small" href={link} target="_blank" rel="noopener"><ExternalLink className="i" size={15} aria-hidden />{t(lang, 'hostView')}</a></div>

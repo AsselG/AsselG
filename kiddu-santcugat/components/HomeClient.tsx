@@ -126,16 +126,16 @@ export default function HomeClient(p: Props) {
       <section className="filters" aria-label="Filters">
         <nav className="seg" aria-label="When" data-testid="when-filters">
           {(['any', 'today', 'tomorrow', 'weekend'] as const).map((w) => (
-            <a key={w} data-when={w} href={href(p.lang, f, { when: w === 'any' ? undefined : w })} aria-pressed={(f.when ?? 'any') === w}>
+            <a key={w} data-when={w} href={href(p.lang, f, { when: w === 'any' ? undefined : w })} aria-current={(f.when ?? 'any') === w}>
               {d[`when_${w}`]}
             </a>
           ))}
         </nav>
 
         <nav className="chips" aria-label="Theme" data-testid="theme-filters">
-          <a className="chip on-ink" href={href(p.lang, f, { theme: undefined })} aria-pressed={!f.theme}>{d.theme_all}</a>
+          <a className="chip on-ink" href={href(p.lang, f, { theme: undefined })} aria-current={!f.theme}>{d.theme_all}</a>
           {p.themes.map((th) => (
-            <a key={th} className={`chip t-${th}`} data-theme={th} href={href(p.lang, f, { theme: th })} aria-pressed={f.theme === th}>
+            <a key={th} className={`chip t-${th}`} data-theme={th} href={href(p.lang, f, { theme: th })} aria-current={f.theme === th}>
               <span className="dot" aria-hidden />{d[`theme_${th}` as Key]}
             </a>
           ))}
@@ -153,10 +153,10 @@ export default function HomeClient(p: Props) {
               {Array.from({ length: 15 }, (_, i) => i).map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
           </label>
-          <a className="chip toggle" href={href(p.lang, f, { free: !f.free })} aria-pressed={!!f.free} data-testid="free-toggle">
+          <a className="chip toggle" href={href(p.lang, f, { free: !f.free })} aria-current={!!f.free} data-testid="free-toggle">
             <Euro className="i" size={15} aria-hidden />{d.freeOnly}
           </a>
-          {f.indoor && <a className="chip toggle" href={href(p.lang, f, { indoor: false })} aria-pressed="true"><House className="i" size={15} aria-hidden />{d.indoorOnly}<X className="i" size={14} aria-hidden /></a>}
+          {f.indoor && <a className="chip toggle" href={href(p.lang, f, { indoor: false })} aria-current="true"><House className="i" size={15} aria-hidden />{d.indoorOnly}<X className="i" size={14} aria-hidden /></a>}
           {p.rainy && !f.indoor && (
             <a className="chip rain" href={href(p.lang, f, { indoor: true })} data-testid="rainy-chip"><CloudRain className="i" size={15} aria-hidden />{d.rainyDay}</a>
           )}

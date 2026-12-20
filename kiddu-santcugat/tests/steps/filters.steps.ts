@@ -139,8 +139,8 @@ Then('the same filters are applied', async ({ browser, world }) => {
   await other.addCookies([{ name: 'kiddu_now', value: world.now, domain: 'localhost', path: '/' }]);
   const p2 = await other.newPage();
   await p2.goto(world.url!);
-  await expect(p2.getByTestId('theme-filters').getByRole('link', { name: theme, exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(p2.getByTestId('when-filters').getByRole('link', { name: when, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(p2.getByTestId('theme-filters').getByRole('link', { name: theme, exact: true })).toHaveAttribute('aria-current', 'true');
+  await expect(p2.getByTestId('when-filters').getByRole('link', { name: when, exact: true })).toHaveAttribute('aria-current', 'true');
   await expect(p2.getByTestId('age-select')).toHaveValue(age);
   expect((await cardIds(p2)).sort()).toEqual([...world.cardIds!].sort());
   await other.close();

@@ -10,7 +10,11 @@ const testDir = defineBddConfig({
 });
 
 export default defineConfig({
-  testDir,
+  projects: [
+    { name: 'features', testDir },
+    // UX guard: every page on a phone (overflow, tap targets, accessibility). See tests/ux/phone.spec.ts.
+    { name: 'ux', testDir: 'tests/ux', timeout: 240_000 },
+  ],
   fullyParallel: true,
   workers: 4,
   reporter: [['list']],
