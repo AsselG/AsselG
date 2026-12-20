@@ -28,6 +28,15 @@ The party is **not safe for privacy**. Any family with the invitation link can r
   The step for this scenario (`tests/steps/party.steps.ts:175`) only checks a visitor with **no** cookie. That is why the gate is green.
 - **Fix (no storage change, so allowed under the freeze):** the immediate fix is to stop rendering `own.note` (and `own.parent`) back into the public form. To keep the note when a family changes an answer, leave the stored note alone when the note field is submitted empty and offer an explicit "remove my note" choice. The better fix is to make the guest cookie unguessable: an HMAC of `partyId:guestId` with a server secret. Pre-fill only when the HMAC checks out. Families who answered before the change simply lose the pre-fill. Add a step to the scenario: "a parent who knows another child's id still does not see the note".
 
+- **Status: a fix is proposed on `claude/independent-review-2026-12-20` (owner asked for it on 2026-12-20; not deployed).**
+  - The answer cookie is now `<guestId>.<HMAC>`, signed with a key derived from `KIDDU_ADMIN_KEY` (`lib/guest-cookie.ts`). The form is filled back, private note included, only for a cookie the server signed.
+  - From any other phone, an answer with an empty note or name keeps what the family wrote.
+  - Party storage is unchanged and `live-party.test.ts` passes unchanged.
+  - The step "the party page does not show" now also tries a visitor with every guest id copied into the cookie. That visitor re-answers for each child with an empty note, and the next step checks the host still sees the note. Against the old code it failed with "note shown with the cookie of guest …". With the keep-the-note part switched off, the host step failed.
+  - Gate: 88 unit, 115 acceptance.
+  - Effect on families who answered before the fix: their form is no longer pre-filled until they answer again. A blank re-answer keeps their note. The "details changed" banner still works for them.
+  - Because the reviewer wrote this fix, it needs its own fresh review before deploy.
+
 ### 2. Major · CONFIRMED (synthetic file): GPS and camera data survive in JPEGs when it sits after the main picture
 
 - **Where:** `lib/image-clean.ts:29` (`start of scan: the rest is picture data`) and `:33` (a blocklist of APP1, APP13 and COM only)

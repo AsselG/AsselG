@@ -178,6 +178,27 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
   await other.goto(pw(world).partyUrl!);
   await expect(other.getByTestId('party-guests')).toBeVisible();
   expect(await other.content()).not.toContain(text);
+  // Nor a parent who copies a child's id from the public list into the answer cookie
+  // (the id is not a secret: it is the value of each option in the child list).
+  const ids = await other.getByTestId('party-child').locator('option').evaluateAll((os) =>
+    os.map((o) => (o as HTMLOptionElement).value).filter((v) => v && v !== 'new'));
+  const url = new URL(other.url());
+  const id = url.pathname.split('/').pop()!;
+  for (const gid of ids) {
+    await other.context().addCookies([{ name: `kiddu_party_${id}`, value: gid, domain: url.hostname, path: '/' }]);
+    await other.goto(pw(world).partyUrl!);
+    expect(await other.content(), `note shown with the cookie of guest ${gid}`).not.toContain(text);
+  }
+  // Re-sending an answer for a child from another phone, note left empty, must not erase that
+  // family's private note (the next step checks the host still sees it).
+  for (const gid of ids) {
+    await other.goto(pw(world).partyUrl!);
+    await other.getByTestId('party-child').selectOption(gid);
+    await other.getByRole('radio', { name: "Yes, we'll be there" }).check();
+    await other.getByTestId('party-food').selectOption(pw(world).party!.menu[0]);
+    await other.getByTestId('party-send').click();
+    await expect(other.getByTestId('party-thanks')).toBeVisible();
+  }
 });
 Then('the host sees {string} next to {string}', async ({ world }, text: string, child: string) => {
   const host = world.extra.host;

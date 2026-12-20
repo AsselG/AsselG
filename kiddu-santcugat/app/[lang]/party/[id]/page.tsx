@@ -7,6 +7,7 @@ import { fullDate, longDate } from '@/lib/format';
 import { now as clock } from '@/lib/server-context';
 import { getParty, questions } from '@/lib/party';
 import { canManage } from '@/lib/party-host';
+import { claimedGuestId, guestCookie, verifiedGuestId } from '@/lib/guest-cookie';
 import { origin } from '@/lib/session';
 import { changedSince, counts, foodTotals, mapLink, MAX_SIBLINGS, partyTitle, publicQuestions } from '@/lib/party-logic';
 import { siteConfig } from '@/lib/config';
@@ -35,11 +36,16 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
   const p = await getParty(id, await clock());
   if (!p) notFound();
 
-  // This device answered before: pre-select that child and fill in its answer (the private note too: it is theirs).
-  const mine = (await cookies()).get(`kiddu_party_${p.id}`)?.value;
-  const chosenId = sp.g ?? mine;
+  // This device answered before: pre-select that child. Its answer (private note included) is filled
+  // back only when the cookie is signed by the server: guest ids are public, so a bare id proves nothing.
+  const cookie = (await cookies()).get(guestCookie(p.id))?.value;
+  const mine = verifiedGuestId(p.id, cookie);
+  const claimed = claimedGuestId(cookie);
+  const chosenId = sp.g ?? claimed;
   const chosen = p.guests.find((g) => g.id === chosenId);
   const own = chosen && chosen.id === mine ? chosen : undefined;
+  // "Details changed since you answered" is not private: it also works for phones that answered before cookies were signed.
+  const answeredAs = own ?? p.guests.find((g) => g.id === claimed);
   const c = counts(p);
   const totals = foodTotals(p);
   const day = p.start.slice(0, 10);
@@ -49,7 +55,7 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
   const siblings = Array.from({ length: MAX_SIBLINGS }, (_, i) => own?.siblings[i]);
   const manage = await canManage(p);
   const qa = publicQuestions(await questions(p.id));
-  const changed = changedSince(p, own?.answeredMs);
+  const changed = changedSince(p, answeredAs?.answeredMs);
   const changeText = changed.map((w) => w === 'date' ? t(lang, 'partyChangedDate', { v: longDate(day, lang) })
     : w === 'time' ? t(lang, 'partyChangedTime', { v: time }) : t(lang, 'partyChangedPlace', { v: p.venue })).join('; ');
   const webcal = `${(await origin()).replace(/^https?:/, 'webcal:')}/api/party/${p.id}/ics?lang=${lang}`;
