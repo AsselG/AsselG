@@ -26,6 +26,9 @@ const rKey = (planId: string, profileId: string | undefined, firstName: string) 
 type StoredGroup = Omit<Group, 'members'>;
 type StoredPlan = Omit<Plan, 'rsvps'>;
 type StoredRsvp = Rsvp & { since: number };
+/** Answer order (organiser first): wall-clock ms, strictly increasing within this server even inside one millisecond. */
+let lastSince = 0;
+const nextSince = () => (lastSince = Math.max(Date.now(), lastSince + 0.001));
 
 // ---------- profiles ----------
 export interface ProfileInput { firstName: string; kidAges: number[]; interests: Theme[]; languages: Lang[] }
@@ -218,7 +221,7 @@ export async function addRsvp(plan: Plan, firstName: string, status: Rsvp['statu
   const existing = await store().get<StoredRsvp>(key);
   if (existing) { await store().set(key, { ...existing, status, at: now } satisfies StoredRsvp); return true; }
   if ((await store().list(rPrefix(plan.id))).length >= siteConfig().plans.max_rsvps_per_plan) return false;
-  await store().set(key, { id: newToken(6), firstName, status, profileId, at: now, since: Date.now() } satisfies StoredRsvp);
+  await store().set(key, { id: newToken(6), firstName, status, profileId, at: now, since: nextSince() } satisfies StoredRsvp);
   return true;
 }
 export async function cancelPlan(plan: Plan) { await savePlanDoc({ ...plan, cancelled: true }); }
