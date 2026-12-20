@@ -44,8 +44,29 @@ export async function createProfile(i: ProfileInput, now: string): Promise<Profi
   await store().set(frKey(p.recoveryToken), p.id);
   return p;
 }
-export const saveProfile = (p: Profile) => store().set(fKey(p.id), p);
-export const profileById = (id: string) => store().get<Profile>(fKey(id));
+// Friendships and requests are documents of their own (one per direction), never part of the profile:
+// a family saving its profile, two families asking at once, or an accept on the other side cannot overwrite each other.
+const friendPrefix = (id: string) => `friend:${id}:`;
+const friendKey = (id: string, other: string) => `${friendPrefix(id)}${other}`;
+const reqPrefix = (to: string) => `freq:${to}:`;
+const reqKey = (to: string, from: string) => `${reqPrefix(to)}${from}`;
+const ids = async (prefix: string) => (await store().list(prefix)).map((k) => k.slice(prefix.length));
+type StoredProfile = Omit<Profile, 'friendIds' | 'requestIds'> & { friendIds?: string[]; requestIds?: string[] };
+
+/** Saves what the family itself edits; friends and requests are never written from here. */
+export const saveProfile = (p: Profile) => { const { friendIds: _f, requestIds: _r, ...doc } = p; return store().set(fKey(p.id), doc); };
+export async function profileById(id: string): Promise<Profile | null> {
+  const doc = await store().get<StoredProfile>(fKey(id));
+  if (!doc) return null;
+  if (doc.friendIds?.length || doc.requestIds?.length) { // profiles saved before friends had their own documents
+    for (const f of doc.friendIds ?? []) await store().set(friendKey(id, f), { since: doc.createdAt });
+    for (const r of doc.requestIds ?? []) await store().set(reqKey(id, r), { at: doc.createdAt });
+    const { friendIds: _f, requestIds: _r, ...rest } = doc;
+    await store().set(fKey(id), rest);
+  }
+  const [friendIds, requestIds] = await Promise.all([ids(friendPrefix(id)), ids(reqPrefix(id))]);
+  return { ...doc, friendIds, requestIds };
+}
 async function byToken(key: string) { const id = await store().get<string>(key); return id ? profileById(id) : null; }
 export const profileByInvite = (t: string) => byToken(fiKey(t));
 export const profileByRecovery = (t: string) => byToken(frKey(t));
@@ -115,29 +136,30 @@ export async function connectFamilies(a: Profile, b: Profile): Promise<'ok' | 'l
   const max = siteConfig().profile.max_friends;
   if ((!a.friendIds.includes(b.id) && a.friendIds.length >= max) || (!b.friendIds.includes(a.id) && b.friendIds.length >= max)) return 'limit';
   for (const [x, y] of [[a, b], [b, a]] as const) {
-    if (!x.friendIds.includes(y.id)) x.friendIds.push(y.id);
+    if (!x.friendIds.includes(y.id)) { await store().set(friendKey(x.id, y.id), { since: new Date().toISOString() }); x.friendIds.push(y.id); }
+    await store().del(reqKey(x.id, y.id));
     x.requestIds = x.requestIds.filter((id) => id !== y.id);
-    await saveProfile(x);
   }
   return 'ok';
 }
 export async function disconnectFamilies(a: Profile, b: Profile) {
   for (const [x, y] of [[a, b], [b, a]] as const) {
+    await store().del(friendKey(x.id, y.id));
+    await store().del(reqKey(x.id, y.id));
     x.friendIds = x.friendIds.filter((id) => id !== y.id);
     x.requestIds = x.requestIds.filter((id) => id !== y.id);
-    await saveProfile(x);
   }
 }
 /** A request can only go to a family you share a class with, so strangers cannot be spammed. */
 export async function requestConnection(from: Profile, to: Profile): Promise<boolean> {
   if (from.id === to.id || from.friendIds.includes(to.id)) return false;
   if (!from.groupIds.some((g) => to.groupIds.includes(g))) return false;
-  if (!to.requestIds.includes(from.id)) { to.requestIds.push(from.id); await saveProfile(to); }
+  if (!to.requestIds.includes(from.id)) { await store().set(reqKey(to.id, from.id), { at: new Date().toISOString() }); to.requestIds.push(from.id); }
   return true;
 }
 export async function declineRequest(me: Profile, fromId: string) {
+  await store().del(reqKey(me.id, fromId));
   me.requestIds = me.requestIds.filter((id) => id !== fromId);
-  await saveProfile(me);
 }
 
 /** Erases the family: profile, class membership, connections, answers, and the plans it organised. */
@@ -148,13 +170,9 @@ export async function deleteFamily(p: Profile): Promise<void> {
     else await dropProfileRsvp(plan.id, p.id);
   }
   for (const gid of [...p.groupIds]) { const g = await groupById(gid); if (g) await leaveGroup(g, p); }
-  for (const fid of p.friendIds) {
-    const f = await profileById(fid);
-    if (f) { f.friendIds = f.friendIds.filter((id) => id !== p.id); await saveProfile(f); }
-  }
-  for (const other of await Promise.all((await store().list('profile:')).map((k) => store().get<Profile>(k)))) {
-    if (other && other.requestIds.includes(p.id)) { other.requestIds = other.requestIds.filter((id) => id !== p.id); await saveProfile(other); }
-  }
+  for (const fid of await ids(friendPrefix(p.id))) { await store().del(friendKey(fid, p.id)); await store().del(friendKey(p.id, fid)); }
+  for (const k of await store().list(reqPrefix(p.id))) await store().del(k); // requests to this family
+  for (const k of await store().list('freq:')) if (k.endsWith(`:${p.id}`)) await store().del(k); // requests it sent
   await store().del(fiKey(p.inviteToken));
   await store().del(frKey(p.recoveryToken));
   await store().del(fKey(p.id));
