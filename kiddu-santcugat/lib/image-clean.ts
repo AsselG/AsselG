@@ -19,19 +19,42 @@ const concat = (parts: Uint8Array[]) => {
   return out;
 };
 
-/** JPEG: drop APP1 (EXIF/GPS/XMP), APP13 (IPTC) and comments; keep everything needed to draw it. */
+/** JPEG blocks needed to draw the picture; everything else (EXIF, GPS, XMP, MPF, C2PA, comments...) goes. */
+const isFrameOrTable = (m: number) => (m >= 0xc0 && m <= 0xcf && m !== 0xc8) || m === 0xdb || m === 0xdd;
+const startsWith = (b: Uint8Array, at: number, s: string) => ascii(b, at, s.length) === s;
+function keepJpegBlock(b: Uint8Array, at: number, marker: number): boolean {
+  if (isFrameOrTable(marker)) return true;
+  if (marker === 0xe0) return startsWith(b, at + 4, 'JFIF\0');          // APP0 JFIF (no thumbnail risk worth keeping JFXX)
+  if (marker === 0xe2) return startsWith(b, at + 4, 'ICC_PROFILE\0');   // APP2 colour profile only, not MPF
+  if (marker === 0xee) return startsWith(b, at + 4, 'Adobe');           // APP14 colour transform
+  return false;
+}
+
+/**
+ * JPEG: keep only the blocks above, walk the compressed data, and stop at the end marker so a second
+ * picture or anything appended after it (motion photos, depth maps with their own EXIF) is dropped.
+ */
 function cleanJpeg(b: Uint8Array): Uint8Array | null {
   const parts: Uint8Array[] = [b.subarray(0, 2)];
   let i = 2;
-  while (i + 4 <= b.length) {
+  while (i + 2 <= b.length) {
     if (b[i] !== 0xff) return null;
     const marker = b[i + 1];
-    if (marker === 0xda) { parts.push(b.subarray(i)); return concat(parts); } // start of scan: the rest is picture data
+    if (marker === 0xff) { i++; continue; } // fill byte
     if (marker === 0xd9) { parts.push(b.subarray(i, i + 2)); return concat(parts); }
+    if (i + 4 > b.length) return null;
     const len = (b[i + 2] << 8) | b[i + 3];
     if (len < 2 || i + 2 + len > b.length) return null;
-    const drop = marker === 0xe1 || marker === 0xed || marker === 0xfe;
-    if (!drop) parts.push(b.subarray(i, i + 2 + len));
+    if (marker === 0xda) {
+      // Start of scan: header, then compressed data until the next real marker (FF00 and restart markers are data).
+      let j = i + 2 + len;
+      while (j + 1 < b.length && !(b[j] === 0xff && b[j + 1] !== 0x00 && !(b[j + 1] >= 0xd0 && b[j + 1] <= 0xd7))) j++;
+      if (j + 1 >= b.length) return null;
+      parts.push(b.subarray(i, j));
+      i = j;
+      continue;
+    }
+    if (keepJpegBlock(b, i, marker)) parts.push(b.subarray(i, i + 2 + len));
     i += 2 + len;
   }
   return null;

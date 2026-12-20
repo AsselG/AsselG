@@ -32,3 +32,47 @@ describe('invitation pictures are checked and cleaned', () => {
     expect(cleanImage(read('photo-with-gps.jpg').subarray(0, 40))).toBeNull();
   });
 });
+
+describe('phone photos with hidden extra pictures', () => {
+  const seg = (marker: number, body: string) => {
+    const data = Buffer.from(body, 'latin1');
+    return Buffer.concat([Buffer.from([0xff, marker, (data.length + 2) >> 8, (data.length + 2) & 0xff]), data]);
+  };
+  const clean = Buffer.from(cleanImage(read('photo-with-gps.jpg'))!.bytes);
+  // A second picture (motion photo / depth map) after the end, carrying its own EXIF and GPS.
+  const secondPicture = Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xe1, 'Exif\0\0TestCam GPS 41.47N'), Buffer.from([0xff, 0xd9])]);
+  const withExtras = Buffer.concat([
+    clean.subarray(0, 2),
+    seg(0xe2, 'MPF\0TestCam'),            // multi-picture index in APP2
+    seg(0xeb, 'JN TestCam c2pa'),          // APP11 (JUMBF / C2PA)
+    seg(0xe2, 'ICC_PROFILE\0keep-me'),     // colour profile: needed to draw it
+    clean.subarray(2),
+    secondPicture,
+  ]);
+
+  it('drops everything after the picture ends and every block it does not need', () => {
+    const out = cleanImage(new Uint8Array(withExtras))!;
+    expect(out).not.toBeNull();
+    expect(has(out.bytes, 'TestCam')).toBe(false);
+    expect(has(out.bytes, 'GPS')).toBe(false);
+    expect(has(out.bytes, 'MPF')).toBe(false);
+    expect(has(out.bytes, 'keep-me')).toBe(true);
+    const b = Buffer.from(out.bytes);
+    expect(b.subarray(-2).equals(Buffer.from([0xff, 0xd9])), 'ends with the end marker').toBe(true);
+    expect(b.indexOf(Buffer.from([0xff, 0xd8]), 2), 'no second picture').toBe(-1);
+  });
+  it('a clean picture comes out the same', () => {
+    expect(Buffer.from(cleanImage(new Uint8Array(clean))!.bytes).equals(clean)).toBe(true);
+  });
+});
+
+it('keeps every scan of a progressive picture with restart markers', () => {
+  const before = read('progressive.jpg');
+  expect(has(before, 'TestCam'), 'the fixture carries a comment').toBe(true);
+  const b = Buffer.from(cleanImage(before)!.bytes);
+  expect(has(b, 'TestCam')).toBe(false);
+  const scans = (x: Uint8Array) => { let n = 0; for (let i = 0; i + 1 < x.length; i++) if (x[i] === 0xff && x[i + 1] === 0xda) n++; return n; };
+  expect(scans(b)).toBe(scans(before));
+  expect(scans(b)).toBeGreaterThan(1);
+  expect(before.length - b.length).toBe(4 + 'TestCam'.length); // only the comment block went
+});
