@@ -1,4 +1,5 @@
 import generated from './generated/config.json';
+import { testHooksOn } from './test-hooks';
 
 export interface SiteConfig {
   area: { default: string; default_radius_km: number; min_items_to_show_area: number };
@@ -34,7 +35,7 @@ function merge(a: unknown, b: unknown): unknown {
 /** Behaviour values from config/site.yaml. Tests (and only tests) may override some with KIDDU_SITE_OVERRIDES. */
 export function siteConfig(): SiteConfig {
   const base = generated.site as unknown as SiteConfig;
-  const o = process.env.KIDDU_TEST_HOOKS === '1' ? process.env.KIDDU_SITE_OVERRIDES : undefined;
+  const o = testHooksOn() ? process.env.KIDDU_SITE_OVERRIDES : undefined;
   return o ? (merge(base, JSON.parse(o)) as SiteConfig) : base;
 }
 export function areaConfig(id?: string): Area & { id: string } {
