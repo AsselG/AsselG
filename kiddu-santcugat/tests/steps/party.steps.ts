@@ -178,6 +178,17 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
   await other.goto(pw(world).partyUrl!);
   await expect(other.getByTestId('party-guests')).toBeVisible();
   expect(await other.content()).not.toContain(text);
+  // Not even a parent who copies another family's "this device answered" cookie: every child's id is
+  // printed in the page's own child list (independent review 2026-12-20, finding 1).
+  const partyId = new URL(other.url()).pathname.split('/').pop()!;
+  const ids = await other.locator('select[name="guest"] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter((v) => v && v !== 'new'));
+  expect(ids.length).toBeGreaterThan(0);
+  for (const gid of ids) {
+    await other.context().addCookies([{ name: `kiddu_party_${partyId}`, value: gid, domain: 'localhost', path: '/' }]);
+    await other.goto(`${pw(world).partyUrl!}?g=${encodeURIComponent(gid)}`);
+    expect(await other.content(), `posing as ${gid}`).not.toContain(text);
+  }
+  await other.context().close();
 });
 Then('the host sees {string} next to {string}', async ({ world }, text: string, child: string) => {
   const host = world.extra.host;

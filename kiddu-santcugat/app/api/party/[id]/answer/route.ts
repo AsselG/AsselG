@@ -1,8 +1,9 @@
 import type { NextRequest } from 'next/server';
 import { readForm, see, setCookie } from '@/lib/http';
+import { guestCookie, guestCookieValue } from '@/lib/party-host';
 import { now as clock } from '@/lib/server-context';
 import { answer, getParty } from '@/lib/party';
-import { checkAnswer } from '@/lib/party-logic';
+import { checkAnswer, noteToStore } from '@/lib/party-logic';
 import { cleanName } from '@/lib/social-logic';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -26,12 +27,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     siblings: names.map((name, i) => ({ name, food: foods[i] ?? '' })),
     adults: Number(form.get('adults')),
     parent: form.get('parent') || undefined,
-    note: form.get('note'),
+    note: noteToStore(form.get('note'), !!form.get('clearNote'), known ? p.guests.find((x) => x.id === guest)?.note : undefined),
   });
   if (!checked.ok) return see(req, `${page}?${keep}err=${checked.error}#reply`);
   const g = await answer(p, known ? guest : null, newChild, checked.value, now);
   if (!g) return see(req, `${page}?err=child#reply`);
   const res = see(req, `${page}?g=${encodeURIComponent(g.id)}&ok=${checked.value.status}`);
-  setCookie(res, req, `kiddu_party_${p.id}`, g.id);
+  setCookie(res, req, guestCookie(p.id), guestCookieValue(p.id, g.id));
   return res;
 }

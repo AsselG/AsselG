@@ -193,3 +193,13 @@ export const mapLink = (p: Party) => `https://www.google.com/maps/search/?api=1&
 /** "Laia is turning 7!" or "Laia's birthday party". */
 export const partyTitle = (p: Party, lang: Lang) =>
   p.age ? t(lang, 'partyTurning', { name: p.honoree, age: p.age }) : t(lang, 'partyOf', { name: p.honoree });
+
+/**
+ * The note to store when a family answers. The note is only shown back on the family's own phone, so an
+ * empty note field must not wipe the note given earlier (from another phone, or by anyone else with the link);
+ * the family removes it with "Remove my note".
+ */
+export function noteToStore(submitted: string, clear: boolean, existing: string | undefined): string {
+  if (submitted.trim()) return submitted;
+  return clear ? '' : existing ?? '';
+}

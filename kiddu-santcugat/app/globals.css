@@ -428,3 +428,5 @@ input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-dat
 /* Tap targets (tests/ux/phone.spec.ts): controls at least 44px, stand-alone text links at least 24px. */
 details > summary { min-height: 44px; padding-block: 11px; box-sizing: border-box; }
 .card h3 a, .meta a, a.link, .admin-table td a { display: inline-flex; align-items: center; min-height: 24px; }
+.check-line { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.check-line input { width: 18px; height: 18px; accent-color: var(--accent); }
