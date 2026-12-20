@@ -73,7 +73,7 @@ export default function HomeClient(p: Props) {
       {p.demo && <p className="banner" role="note"><Info className="i" size={16} aria-hidden />{d.demoBanner}</p>}
 
       <div className="page-head">
-        <span className="live">{d.liveMap.replace('{n}', String(cards.length))}</span>
+        <span className="live">{d[cards.length === 1 ? 'liveMap_one' : 'liveMap_other'].replace('{n}', String(cards.length))}</span>
         <h1 data-testid="area-name">{p.areaName}</h1>
         <p>{d.tagline}</p>
         <p className="head-actions"><a className="btn" href={`/${p.lang}/create`} data-testid="create-event"><Plus className="i" size={18} aria-hidden />{d.evCreate}</a></p>
@@ -174,7 +174,7 @@ export default function HomeClient(p: Props) {
       <div className="results">
       <div className="section-head">
         <h2>{d.navExplore}</h2>
-        <span className="count" data-testid="result-count">{cards.length ? d.results.replace('{n}', String(cards.length)) : d.noResults}</span>
+        <span className="count" data-testid="result-count">{cards.length ? d[cards.length === 1 ? 'results_one' : 'results_other'].replace('{n}', String(cards.length)) : d.noResults}</span>
       </div>
       <ul className="list two" data-testid="item-list">
         {cards.map((c) => (

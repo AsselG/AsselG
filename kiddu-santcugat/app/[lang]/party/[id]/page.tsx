@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { BellRing, CalendarDays, CalendarPlus, CheckCircle2, Clock, MapPin, Megaphone, MessageCircleQuestion, PartyPopper, Send, Settings2, Utensils } from 'lucide-react';
-import { isLang, t, type Key } from '@/lib/i18n';
+import { isLang, t, tn, type Key } from '@/lib/i18n';
 import { fullDate, longDate } from '@/lib/format';
 import { now as clock } from '@/lib/server-context';
 import { getParty, questions } from '@/lib/party';
@@ -171,7 +171,7 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
             </li>
           ))}
         </ul>
-        {c.kids > 0 && <p className="note">{t(lang, 'partyKids', { n: c.kids })}</p>}
+        {c.kids > 0 && <p className="note">{tn(lang, 'partyKids', c.kids)}</p>}
         {hasMenu && totals.length > 0 && (
           <div className="party-totals" data-testid="party-food-totals">
             <h3>{t(lang, 'partyFoodTotals')}</h3>
