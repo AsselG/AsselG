@@ -203,3 +203,17 @@ export function noteToStore(submitted: string, clear: boolean, existing: string 
   if (submitted.trim()) return submitted;
   return clear ? '' : existing ?? '';
 }
+
+/** The child an answer is for: picked from the list, or typed again with a name already on it (as `answer()` does). */
+export function answerTarget(p: Pick<Party, 'guests'>, guestId: string | null, newChild: string | null) {
+  if (guestId) return p.guests.find((x) => x.id === guestId);
+  return newChild ? p.guests.find((x) => x.child.toLowerCase() === newChild.toLowerCase()) : undefined;
+}
+
+/**
+ * Answering again from another phone sees an empty form (the answer is only filled back on the family's own
+ * phone), so an empty parent name or note keeps what the family wrote. "Remove my note" clears the note.
+ */
+export function keepEarlier<A extends { parent?: string; note?: string }>(a: A, existing: { parent?: string; note?: string } | undefined, clearNote: boolean): A {
+  return { ...a, parent: a.parent ?? existing?.parent, note: noteToStore(a.note ?? '', clearNote, existing?.note) || undefined };
+}

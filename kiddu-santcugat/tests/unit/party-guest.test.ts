@@ -33,3 +33,22 @@ describe('noteToStore', () => {
     expect(noteToStore('', false, undefined)).toBe('');
   });
 });
+
+/** Review session's parallel fix (9594330): answering again from a second phone must not erase what the family wrote. */
+describe('answering again keeps what the family wrote', () => {
+  const party = { guests: [{ id: 'gPau0001', child: 'Pau', parent: 'Marta', note: 'No nuts' }] } as never;
+  it('finds the existing child by id or by the same name typed as a new child', async () => {
+    const { answerTarget } = await import('../../lib/party-logic');
+    expect(answerTarget(party, 'gPau0001', null)?.id).toBe('gPau0001');
+    expect(answerTarget(party, null, 'pau')?.id).toBe('gPau0001');
+    expect(answerTarget(party, null, 'Leo')).toBeUndefined();
+  });
+  it('an empty parent name or note keeps the stored one', async () => {
+    const { keepEarlier } = await import('../../lib/party-logic');
+    const existing = { parent: 'Marta', note: 'No nuts' };
+    expect(keepEarlier({ status: 'yes', parent: undefined, note: '' }, existing, false)).toMatchObject({ parent: 'Marta', note: 'No nuts' });
+    expect(keepEarlier({ status: 'yes', parent: 'Jordi', note: 'Gluten free' }, existing, false)).toMatchObject({ parent: 'Jordi', note: 'Gluten free' });
+    expect(keepEarlier({ status: 'yes', parent: undefined, note: '' }, existing, true)).toMatchObject({ parent: 'Marta', note: undefined });
+    expect(keepEarlier({ status: 'no', parent: undefined, note: '' }, undefined, false)).toMatchObject({ parent: undefined, note: undefined });
+  });
+});

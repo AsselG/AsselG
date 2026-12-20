@@ -189,6 +189,33 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
     expect(await other.content(), `posing as ${gid}`).not.toContain(text);
   }
   await other.context().close();
+  // Answering again from a second phone (the other parent's, or anyone's) with the parent name and note
+  // left empty must not erase what the family wrote, whether the child is picked from the list or typed
+  // again as a new child (the review session's parallel fix 9594330 caught the name case).
+  const send = async (pick: { id?: string; typed?: string }, parent = '', note = '') => {
+    const phone = await newVisitor(browser, world.now);
+    await phone.goto(pw(world).partyUrl!);
+    if (pick.id) await phone.getByTestId('party-child').selectOption(pick.id);
+    else { await phone.getByTestId('party-child').selectOption('new'); await phone.getByTestId('party-new-child').fill(pick.typed!); }
+    await phone.getByRole('radio', { name: "Yes, we'll be there" }).check();
+    await phone.getByTestId('party-food').selectOption(pw(world).party!.menu[0]);
+    await phone.locator('input[name="parent"]').fill(parent);
+    await phone.getByTestId('party-note').fill(note);
+    await phone.getByTestId('party-send').click();
+    await expect(phone.getByTestId('party-thanks')).toBeVisible();
+    const gid = new URL(phone.url()).searchParams.get('g')!;
+    await phone.context().close();
+    return gid;
+  };
+  const leo = await send({ typed: 'Leo' }, 'Marta', 'Peanut allergy');
+  const host = world.extra.host;
+  const leoRow = async () => { await host.goto(pw(world).hostUrl!); return host.locator('[data-testid="host-guest"][data-child="Leo"]').innerText(); };
+  const before = await leoRow();
+  expect(before).toContain('Marta');
+  expect(before).toContain('Peanut allergy');
+  await send({ id: leo });
+  await send({ typed: 'leo' });
+  expect(await leoRow(), 'after blank answers from other phones').toBe(before);
 });
 Then('the host sees {string} next to {string}', async ({ world }, text: string, child: string) => {
   const host = world.extra.host;
