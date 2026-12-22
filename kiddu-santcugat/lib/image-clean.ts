@@ -77,16 +77,18 @@ function cleanPng(b: Uint8Array): Uint8Array | null {
   return null;
 }
 
-/** WebP: drop EXIF and XMP chunks and clear their flags. */
+const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP']);
+/** WebP: keep only the chunks needed to draw it (drops EXIF, XMP, anything unknown and anything after the end). */
 function cleanWebp(b: Uint8Array): Uint8Array | null {
   const parts: Uint8Array[] = [];
   let i = 12;
-  while (i + 8 <= b.length) {
+  const stop = Math.min(b.length, 8 + (b[4] | (b[5] << 8) | (b[6] << 16)) + b[7] * 2 ** 24); // the size written in the file
+  while (i + 8 <= stop) {
     const type = ascii(b, i, 4);
     const len = b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24);
     const end = i + 8 + len + (len % 2);
     if (len < 0 || end > b.length + 1) return null;
-    if (type !== 'EXIF' && type !== 'XMP ') {
+    if (WEBP_KEEP.has(type)) {
       const chunk = b.slice(i, Math.min(end, b.length));
       if (type === 'VP8X' && chunk.length > 8) chunk[8] &= ~(0x04 | 0x08); // XMP and EXIF flags
       parts.push(chunk);

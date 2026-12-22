@@ -76,3 +76,16 @@ it('keeps every scan of a progressive picture with restart markers', () => {
   expect(scans(b)).toBeGreaterThan(1);
   expect(before.length - b.length).toBe(4 + 'TestCam'.length); // only the comment block went
 });
+
+it('WebP: keeps only the blocks needed to draw it, and nothing after its end', () => {
+  const chunk = (type: string, body: string) => {
+    const d = Buffer.from(body.length % 2 ? `${body}\0` : body, 'latin1'), h = Buffer.alloc(8);
+    h.write(type, 0, 'latin1'); h.writeUInt32LE(body.length, 4);
+    return Buffer.concat([h, d]);
+  };
+  const clean = Buffer.from(cleanImage(read('photo-with-exif.webp'))!.bytes);
+  const inside = Buffer.concat([clean, chunk('GPSx', 'TestCam 41.47N')]);
+  inside.writeUInt32LE(inside.length - 8, 4);
+  const out = cleanImage(new Uint8Array(Buffer.concat([inside, chunk('ALPH', 'TestCam after the end')])))!;
+  expect(Buffer.from(out.bytes).equals(clean)).toBe(true);
+});

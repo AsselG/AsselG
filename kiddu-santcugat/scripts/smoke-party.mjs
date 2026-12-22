@@ -1,5 +1,6 @@
 // Read-only check of a live party after every deploy: node scripts/smoke-party.mjs <invitation URL>
 // Never submits anything. Exits 1 if the invitation, its picture or its calendar file is broken.
+import { hiddenIn } from './picture-check.mjs';
 const url = process.argv[2];
 if (!/^https:\/\/[^/]+\/(ca|es|en)\/party\/[\w-]+$/.test(url ?? '')) { console.error('usage: node scripts/smoke-party.mjs https://<site>/<lang>/party/<id>'); process.exit(2); }
 const { origin } = new URL(url);
@@ -15,7 +16,7 @@ for (const lang of ['ca', 'es', 'en']) {
 }
 const html = await (await fetch(url)).text();
 const img = /property="og:image" content="([^"]+)"/.exec(html)?.[1];
-if (img) { const r = await fetch(img); if (r.status !== 200 || !r.headers.get('content-type')?.startsWith('image/')) fail.push(`picture ${r.status}`); }
+if (img) { const r = await fetch(img); if (r.status !== 200 || !r.headers.get('content-type')?.startsWith('image/')) fail.push(`picture ${r.status}`); else { const h = hiddenIn(await r.arrayBuffer()); if (h.length) fail.push(`picture hides data (${h.join(', ')}): upload it again from the host page`); } }
 const ics = await fetch(`${origin}/api/party/${id}/ics`);
 const ev = (await ics.text()).split('BEGIN:VEVENT')[1] ?? '';
 if (ics.status !== 200 || !/DTSTART;TZID=Europe\/Madrid:\d{8}T\d{6}/.test(ev)) fail.push(`calendar ${ics.status}`);
