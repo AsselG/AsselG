@@ -163,6 +163,12 @@ Then('that guest sees that the time changed to {string}', async ({ world }, time
   await g.goto(ew(world).eventUrl!);
   await expect(g.getByTestId('party-changed')).toContainText(time);
   await expect(g.getByTestId('party-time')).toHaveText(new RegExp(`^${time}`));
+  // Families who answered before cookies were signed (20 Dec 2026) must be told too: their cookie is the bare guest id.
+  const jar = g.context();
+  const c = (await jar.cookies()).find((x) => x.name.startsWith('kiddu_party_'))!;
+  await jar.addCookies([{ name: c.name, value: c.value.split('.')[0], domain: c.domain, path: c.path }]);
+  await g.goto(ew(world).eventUrl!);
+  await expect(g.getByTestId('party-changed'), 'cookie from before signing').toContainText(time);
 });
 Then('the calendar subscription on the invitation starts at {word}', async ({ browser, world }, time: string) => {
   const g = await guestPage(browser, world);
