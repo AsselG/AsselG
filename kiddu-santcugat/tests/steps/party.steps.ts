@@ -204,6 +204,12 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
     await phone.getByTestId('party-send').click();
     await expect(phone.getByTestId('party-thanks')).toBeVisible();
     const gid = new URL(phone.url()).searchParams.get('g')!;
+    // The phone now holds a valid "answered for this child" cookie, although anyone with the link can get one
+    // by answering: it must never be shown the stored note or parent name, on this page or the next visit.
+    for (const visit of ['after sending', 'next visit']) {
+      if (visit === 'next visit') await phone.goto(pw(world).partyUrl!);
+      for (const secret of [text, 'Peanut allergy', 'Marta']) expect(await phone.content(), `${visit}, blank answer from another phone`).not.toContain(secret);
+    }
     await phone.context().close();
     return gid;
   };
@@ -213,6 +219,7 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
   const before = await leoRow();
   expect(before).toContain('Marta');
   expect(before).toContain('Peanut allergy');
+  for (const gid of ids) await send({ id: gid }); // every child, so the one with the note too
   await send({ id: leo });
   await send({ typed: 'leo' });
   expect(await leoRow(), 'after blank answers from other phones').toBe(before);

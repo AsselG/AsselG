@@ -35,9 +35,12 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
   const p = await getParty(id, await clock());
   if (!p) notFound();
 
-  // This device answered before (signed cookie): pre-select that child and fill in its answer, the private note too.
-  const mine = guestFromCookie(p.id, (await cookies()).get(guestCookie(p.id))?.value) ?? undefined;
-  const chosenId = sp.g ?? mine;
+  // This device answered before: pre-select that child and fill in its answer. NEVER the note or the parent's name:
+  // anyone with the link gets a valid cookie for any child just by answering for it, so only the host page shows those.
+  const cookie = (await cookies()).get(guestCookie(p.id))?.value;
+  const mine = guestFromCookie(p.id, cookie) ?? undefined;
+  const claimed = cookie?.split('.')[0]; // also cookies from before signing: only for things that are not private
+  const chosenId = sp.g ?? claimed;
   const chosen = p.guests.find((g) => g.id === chosenId);
   const own = chosen && chosen.id === mine ? chosen : undefined;
   const c = counts(p);
@@ -49,7 +52,7 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
   const siblings = Array.from({ length: MAX_SIBLINGS }, (_, i) => own?.siblings[i]);
   const manage = await canManage(p);
   const qa = publicQuestions(await questions(p.id));
-  const changed = changedSince(p, own?.answeredMs);
+  const changed = changedSince(p, p.guests.find((g) => g.id === claimed)?.answeredMs);
   const changeText = changed.map((w) => w === 'date' ? t(lang, 'partyChangedDate', { v: longDate(day, lang) })
     : w === 'time' ? t(lang, 'partyChangedTime', { v: time }) : t(lang, 'partyChangedPlace', { v: p.venue })).join('; ');
   const webcal = `${(await origin()).replace(/^https?:/, 'webcal:')}/api/party/${p.id}/ics?lang=${lang}`;
@@ -147,13 +150,14 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
             <div className="field"><label htmlFor="pa">{t(lang, 'partyAdults')}</label>
               <input id="pa" name="adults" type="number" min={0} max={4} defaultValue={own?.adults ?? 0} inputMode="numeric" /></div>
             <div className="field"><label htmlFor="pp">{t(lang, 'partyParent')}</label>
-              <input id="pp" name="parent" type="text" maxLength={30} defaultValue={own?.parent ?? ''} autoComplete="given-name" /></div>
+              <input id="pp" name="parent" type="text" maxLength={30} autoComplete="given-name" /></div>
           </div>
           <div className="field">
             <label htmlFor="pnote">{t(lang, 'partyNote')}</label>
-            <textarea id="pnote" name="note" rows={2} maxLength={300} defaultValue={own?.note ?? ''} data-testid="party-note" />
+            <textarea id="pnote" name="note" rows={2} maxLength={300} data-testid="party-note" />
             <span className="help">{t(lang, 'partyNoteHelp')}</span>
-            {own?.note && <label className="check-line"><input type="checkbox" name="clearNote" value="1" data-testid="party-note-clear" /> {t(lang, 'partyNoteClear')}</label>}
+            {own && <span className="help" data-testid="party-note-kept">{t(lang, 'partyNoteKept')}</span>}
+            {own && <label className="check-line"><input type="checkbox" name="clearNote" value="1" data-testid="party-note-clear" /> {t(lang, 'partyNoteClear')}</label>}
           </div>
           <button className="btn" type="submit" data-testid="party-send"><Send className="i" size={17} aria-hidden />{t(lang, 'partySend')}</button>
         </form>
@@ -188,12 +192,12 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
           ))}</ul>
         )}
         {sp.asked && <p className="alert ok" role="status" data-testid="party-asked"><CheckCircle2 className="i" size={17} aria-hidden />{t(lang, 'partyAsked')}</p>}
-        {sp.qerr && <p className="alert danger" role="alert">{t(lang, 'partyErrAsk')}</p>}
+        {sp.qerr && <p className="alert danger" role="alert">{t(lang, sp.qerr === 'full' ? 'partyErrAskFull' : 'partyErrAsk')}</p>}
         <form method="post" action={`/api/party/${p.id}/ask`} className="form">
           <input type="hidden" name="lang" value={lang} />
           <div className="field"><label htmlFor="pq">{t(lang, 'partyAsk')}</label><textarea id="pq" name="question" rows={2} maxLength={300} required /><span className="help">{t(lang, 'partyAskHelp')}</span></div>
           <div className="row party-pair">
-            <div className="field"><label htmlFor="pqn">{t(lang, 'partyAskName')}</label><input id="pqn" name="name" type="text" maxLength={30} autoComplete="given-name" defaultValue={own?.parent ?? ''} /></div>
+            <div className="field"><label htmlFor="pqn">{t(lang, 'partyAskName')}</label><input id="pqn" name="name" type="text" maxLength={30} autoComplete="given-name" /></div>
           </div>
           <button className="btn secondary" type="submit"><Send className="i" size={16} aria-hidden />{t(lang, 'partyAskBtn')}</button>
         </form>

@@ -14,6 +14,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const page = `/${f.lang}/party/${p.id}`;
   const text = cleanText(f.get('question'), 300);
   if (!text) return see(req, `${page}?qerr=1#qa`);
-  await ask(p, text, cleanName(f.get('name')) ?? undefined, now);
+  if (!(await ask(p, text, cleanName(f.get('name')) ?? undefined, now))) return see(req, `${page}?qerr=full#qa`); // not saved: say so
   return see(req, `${page}?asked=1#qa`);
 }
