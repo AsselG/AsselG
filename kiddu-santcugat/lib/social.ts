@@ -92,9 +92,35 @@ export async function createGroup(name: string, now: string): Promise<Group> {
   await store().set(giKey(g.inviteToken), g.id);
   return g;
 }
+/**
+ * Classes and playdates saved before 19 Dec 2026 hold their members and answers inside the document. They move to
+ * documents of their own on first read. The family's profile decides: whoever left the class or was deleted stays out.
+ */
+async function stillIn(profileId: string, groupId: string | undefined): Promise<boolean> {
+  const p = await store().get<StoredProfile>(fKey(profileId));
+  return !!p && (!groupId || p.groupIds.includes(groupId));
+}
+async function splitOldGroup({ members, ...g }: StoredGroup & { members?: GroupMember[] }): Promise<StoredGroup> {
+  if (!members) return g;
+  for (const m of members) if (!(await store().get(mKey(g.id, m.id))) && await stillIn(m.id, g.id)) await store().set(mKey(g.id, m.id), m);
+  await store().set(gKey(g.id), g); // last, so a stop half-way is simply done again
+  return g;
+}
+async function splitOldPlan({ rsvps, ...plan }: StoredPlan & { rsvps?: Rsvp[] }): Promise<StoredPlan> {
+  if (!rsvps) return plan;
+  for (const [i, r] of rsvps.entries()) {
+    const key = rKey(plan.id, r.profileId, r.firstName);
+    if (await store().get(key) || (r.profileId && !(await stillIn(r.profileId, plan.groupId)))) continue;
+    await store().set(key, { ...r, since: i } satisfies StoredRsvp); // before every newer answer, in the old order
+  }
+  await store().set(pKey(plan.id), plan);
+  return plan;
+}
+
 export async function groupById(id: string): Promise<Group | null> {
-  const g = await store().get<StoredGroup>(gKey(id));
-  if (!g) return null;
+  const doc = await store().get<StoredGroup>(gKey(id));
+  if (!doc) return null;
+  const g = await splitOldGroup(doc);
   const members = await Promise.all((await store().list(mPrefix(id))).map((k) => store().get<GroupMember>(k)));
   return { ...g, members: members.filter((m): m is GroupMember => !!m).sort((a, b) => a.joinedAt.localeCompare(b.joinedAt)) };
 }
@@ -109,7 +135,8 @@ export async function joinGroup(g: Group, p: Profile, now: string) {
 
 async function allPlanDocs(): Promise<StoredPlan[]> {
   const keys = await store().list('plan:');
-  return (await Promise.all(keys.map((k) => store().get<StoredPlan>(k)))).filter((p): p is StoredPlan => !!p);
+  const docs = (await Promise.all(keys.map((k) => store().get<StoredPlan>(k)))).filter((p): p is StoredPlan => !!p);
+  return Promise.all(docs.map(splitOldPlan));
 }
 const savePlanDoc = (plan: StoredPlan | Plan) => { const { rsvps: _, ...doc } = plan as Plan; return store().set(pKey(plan.id), doc); };
 async function deletePlan(id: string) {
@@ -219,8 +246,9 @@ export async function getPlan(id: string, now: string): Promise<Plan | null> {
   return plan;
 }
 async function readPlan(id: string): Promise<Plan | null> {
-  const doc = await store().get<StoredPlan>(pKey(id));
-  if (!doc) return null;
+  const old = await store().get<StoredPlan>(pKey(id));
+  if (!old) return null;
+  const doc = await splitOldPlan(old);
   const rs = (await Promise.all((await store().list(rPrefix(id))).map((k) => store().get<StoredRsvp>(k)))).filter((r): r is StoredRsvp => !!r);
   return { ...doc, rsvps: rs.sort((a, b) => a.since - b.since).map(({ since: _, ...r }) => r) };
 }
