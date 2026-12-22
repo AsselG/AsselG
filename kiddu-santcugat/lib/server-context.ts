@@ -2,9 +2,10 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { areaConfig, siteConfig } from './config';
 import { toNaive } from './time';
+import { testHooksOn } from './test-hooks';
 import type { Context } from './filters';
 
-const hooks = () => process.env.KIDDU_TEST_HOOKS === '1';
+const hooks = testHooksOn;
 
 /** Current local time. Tests can fix it with the kiddu_now cookie (only when KIDDU_TEST_HOOKS=1). */
 export async function now(): Promise<string> {

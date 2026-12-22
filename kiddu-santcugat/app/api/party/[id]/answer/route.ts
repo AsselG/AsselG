@@ -1,10 +1,10 @@
 import type { NextRequest } from 'next/server';
 import { readForm, see, setCookie } from '@/lib/http';
+import { guestCookie, guestCookieValue } from '@/lib/party-host';
 import { now as clock } from '@/lib/server-context';
 import { answer, getParty } from '@/lib/party';
-import { checkAnswer } from '@/lib/party-logic';
+import { answerTarget, checkAnswer, keepEarlier } from '@/lib/party-logic';
 import { cleanName } from '@/lib/social-logic';
-import { guestCookie, guestCookieValue, verifiedGuestId } from '@/lib/guest-cookie';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -30,13 +30,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     note: form.get('note'),
   });
   if (!checked.ok) return see(req, `${page}?${keep}err=${checked.error}#reply`);
-  // Only the phone that answered for this child is shown its private note, so only that phone can clear it.
-  // From any other phone an empty note or name keeps what the family wrote (an answer replaces everything else).
-  const target = known ? p.guests.find((x) => x.id === guest) : p.guests.find((x) => x.child.toLowerCase() === newChild!.toLowerCase());
-  let value = checked.value;
-  if (target && verifiedGuestId(p.id, req.cookies.get(guestCookie(p.id))?.value) !== target.id) {
-    value = { ...value, note: value.note ?? target.note, parent: value.parent ?? target.parent };
-  }
+  const value = keepEarlier(checked.value, answerTarget(p, known ? guest : null, newChild), !!form.get('clearNote'));
   const g = await answer(p, known ? guest : null, newChild, value, now);
   if (!g) return see(req, `${page}?err=child#reply`);
   const res = see(req, `${page}?g=${encodeURIComponent(g.id)}&ok=${checked.value.status}`);

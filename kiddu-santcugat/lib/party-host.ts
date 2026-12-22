@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { isAdmin } from './admin';
 import { hostKeyMatches } from './party';
@@ -26,4 +27,24 @@ export async function myPartyIds(): Promise<{ id: string; role: 'host' | 'guest'
     if (g && !out.has(g[1])) out.set(g[1], 'guest');
   }
   return [...out].map(([id, role]) => ({ id, role }));
+}
+
+// "This phone answered for child X": the cookie is `<guestId>.<signature>`. A guest id alone is public
+// (it is in the invitation's child list), so without the signature anyone could pose as another family
+// and read its private note. Secret: KIDDU_GUEST_SECRET, else the admin key; with neither, no pre-fill.
+export const guestCookie = (partyId: string) => `kiddu_party_${partyId}`;
+const guestSecret = () => process.env.KIDDU_GUEST_SECRET || process.env.KIDDU_ADMIN_KEY || '';
+const sign = (secret: string, partyId: string, guestId: string) => createHmac('sha256', secret).update(`kiddu-guest-v1:${partyId}:${guestId}`).digest('base64url');
+
+export function guestCookieValue(partyId: string, guestId: string): string {
+  const secret = guestSecret();
+  return secret ? `${guestId}.${sign(secret, partyId, guestId)}` : guestId;
+}
+/** The guest this phone answered for, only when the cookie carries a valid signature. */
+export function guestFromCookie(partyId: string, value: string | undefined): string | null {
+  const secret = guestSecret();
+  const m = /^([\w-]{1,40})\.([\w-]{43})$/.exec(value ?? '');
+  if (!secret || !m) return null;
+  const want = Buffer.from(sign(secret, partyId, m[1])), got = Buffer.from(m[2]);
+  return want.length === got.length && timingSafeEqual(want, got) ? m[1] : null;
 }

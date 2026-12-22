@@ -14,6 +14,7 @@ import { PoliteFetcher } from './fetch';
 import { makeExtractor, type Extractor, type ExtractResult } from './extract';
 import { verify, type Verified } from './verify';
 import { feedToDraft, parseRss } from './feeds';
+import { testHooksOn } from '../lib/test-hooks';
 
 export interface SourceDef { id: string; name?: string; type: string; url?: string; enabled: boolean; note?: string }
 interface SourcesFile { blocklist?: string[]; areas: Record<string, SourceDef[]> }
@@ -23,7 +24,7 @@ export function loadSources(): SourcesFile {
   return YAML.parse(fs.readFileSync(p, 'utf8'));
 }
 
-const now = () => (process.env.KIDDU_TEST_HOOKS === '1' && process.env.KIDDU_NOW) || toNaive(new Date());
+const now = () => (testHooksOn() && process.env.KIDDU_NOW) || toNaive(new Date());
 const hash = (s: string) => createHash('sha1').update(s).digest('hex');
 const log = (...a: unknown[]) => console.error('[pipeline]', ...a);
 

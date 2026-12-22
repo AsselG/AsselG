@@ -178,27 +178,44 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
   await other.goto(pw(world).partyUrl!);
   await expect(other.getByTestId('party-guests')).toBeVisible();
   expect(await other.content()).not.toContain(text);
-  // Nor a parent who copies a child's id from the public list into the answer cookie
-  // (the id is not a secret: it is the value of each option in the child list).
-  const ids = await other.getByTestId('party-child').locator('option').evaluateAll((os) =>
-    os.map((o) => (o as HTMLOptionElement).value).filter((v) => v && v !== 'new'));
-  const url = new URL(other.url());
-  const id = url.pathname.split('/').pop()!;
+  // Not even a parent who copies another family's "this device answered" cookie: every child's id is
+  // printed in the page's own child list (independent review 2026-12-20, finding 1).
+  const partyId = new URL(other.url()).pathname.split('/').pop()!;
+  const ids = await other.locator('select[name="guest"] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter((v) => v && v !== 'new'));
+  expect(ids.length).toBeGreaterThan(0);
   for (const gid of ids) {
-    await other.context().addCookies([{ name: `kiddu_party_${id}`, value: gid, domain: url.hostname, path: '/' }]);
-    await other.goto(pw(world).partyUrl!);
-    expect(await other.content(), `note shown with the cookie of guest ${gid}`).not.toContain(text);
+    await other.context().addCookies([{ name: `kiddu_party_${partyId}`, value: gid, domain: 'localhost', path: '/' }]);
+    await other.goto(`${pw(world).partyUrl!}?g=${encodeURIComponent(gid)}`);
+    expect(await other.content(), `posing as ${gid}`).not.toContain(text);
   }
-  // Re-sending an answer for a child from another phone, note left empty, must not erase that
-  // family's private note (the next step checks the host still sees it).
-  for (const gid of ids) {
-    await other.goto(pw(world).partyUrl!);
-    await other.getByTestId('party-child').selectOption(gid);
-    await other.getByRole('radio', { name: "Yes, we'll be there" }).check();
-    await other.getByTestId('party-food').selectOption(pw(world).party!.menu[0]);
-    await other.getByTestId('party-send').click();
-    await expect(other.getByTestId('party-thanks')).toBeVisible();
-  }
+  await other.context().close();
+  // Answering again from a second phone (the other parent's, or anyone's) with the parent name and note
+  // left empty must not erase what the family wrote, whether the child is picked from the list or typed
+  // again as a new child (the review session's parallel fix 9594330 caught the name case).
+  const send = async (pick: { id?: string; typed?: string }, parent = '', note = '') => {
+    const phone = await newVisitor(browser, world.now);
+    await phone.goto(pw(world).partyUrl!);
+    if (pick.id) await phone.getByTestId('party-child').selectOption(pick.id);
+    else { await phone.getByTestId('party-child').selectOption('new'); await phone.getByTestId('party-new-child').fill(pick.typed!); }
+    await phone.getByRole('radio', { name: "Yes, we'll be there" }).check();
+    await phone.getByTestId('party-food').selectOption(pw(world).party!.menu[0]);
+    await phone.locator('input[name="parent"]').fill(parent);
+    await phone.getByTestId('party-note').fill(note);
+    await phone.getByTestId('party-send').click();
+    await expect(phone.getByTestId('party-thanks')).toBeVisible();
+    const gid = new URL(phone.url()).searchParams.get('g')!;
+    await phone.context().close();
+    return gid;
+  };
+  const leo = await send({ typed: 'Leo' }, 'Marta', 'Peanut allergy');
+  const host = world.extra.host;
+  const leoRow = async () => { await host.goto(pw(world).hostUrl!); return host.locator('[data-testid="host-guest"][data-child="Leo"]').innerText(); };
+  const before = await leoRow();
+  expect(before).toContain('Marta');
+  expect(before).toContain('Peanut allergy');
+  await send({ id: leo });
+  await send({ typed: 'leo' });
+  expect(await leoRow(), 'after blank answers from other phones').toBe(before);
 });
 Then('the host sees {string} next to {string}', async ({ world }, text: string, child: string) => {
   const host = world.extra.host;
