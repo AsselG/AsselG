@@ -6,6 +6,40 @@
 - Branch reviewed: `claude/mobile-app-kids-activities-be9j8l` at `0a2643f`
 - Gate on that commit: `npm ci && npm run gate` passed. Typecheck clean, 85 unit tests, 115 Playwright tests (features + UX). `tests/unit/live-party.test.ts` passes.
 
+## Update 2026-12-22: read this first
+
+**Finding 1 is still open in the build branch at `d2e94aa`, which the build session reports as live.** Signing the cookie
+(404979c, and this reviewer's own 9594330) stopped copied ids, but anyone can get a *valid* signature by answering.
+Both fixes also keep the family's note when a blank answer arrives. Together: pick Pau, send a blank answer, and the
+page shows Pau's note and the parent's name. No cookie editing is needed, so this is easier than the original leak,
+and a curious or mistaken parent can hit it by accident. The reviewer proposed the "keep the note" half and missed this.
+
+Reproduced with curl on `d2e94aa`: `party-note">Severe nut allergy` and `value="Anna"`. After the fix: empty.
+
+Fixes on `claude/independent-review-2026-12-20`, on top of `d2e94aa`. **None is deployed or independently reviewed.**
+
+| Finding | Status on this branch |
+|---|---|
+| 1 note leak | Fixed. The public page never shows a stored note or parent name, whatever the cookie. The form says an earlier note is kept |
+| New: families who answered before 404979c no longer saw "the time changed" (feature 19) | Fixed. That banner accepts the old cookie, because it shows nothing private |
+| 2 photo metadata | JPEG fixed by the builder (8d32158, read and tested here). WebP now also keeps only known blocks. `scripts/smoke-party.mjs` now checks the live picture for hidden data |
+| 3 old classes and playdates empty | Fixed: moved on first read. Families who left or were deleted stay out; newer answers win |
+| 5 test hooks | Fixed by the builder (9735895, read here). Previews sharing the live data store is **open**: a Netlify setting for the owner |
+| 7 question silently dropped | Fixed: the family is told it was not sent |
+| 10, 12 missing tests | Added for ece448d and for old-shape classes and plans |
+| 4, 6, 8, 9, 11 | **Open.** 4 and 6 need the owner's decision; 8, 9 and 11 can wait until after the party |
+
+Also open, not fixed here:
+- Anyone with the link can still replace or remove a family's allergy note (part of 6). **The host should confirm allergies directly with families before the party.**
+- A picture under 1 MB that relies on its EXIF rotation may show sideways, because the server removes EXIF and the phone only redraws bigger files. PLAUSIBLE, not reproduced.
+- If a class organiser left, or a plan was cancelled, while old answers were invisible (19 Dec until this fix), those answers are gone from the store and cannot be brought back by this fix.
+
+Checks: typecheck, 108 unit and 115 Playwright tests pass. Each new regression test was seen failing without its fix. Feature files, config, party storage and
+`live-party.test.ts` are unchanged from the build branch. Commits 9a3c178, 9594330 and 9dc6d00 carry the build session's
+link in their `Claude-Session` line by mistake; this review session wrote them.
+
+The rest of this file is the review as written on 2026-12-20.
+
 ## Verdict on the live party
 
 The live party (15 Jan 2027) is **not at risk of being lost or deleted early by the current code**, with one condition. Answers are stored one per family, so families answering at the same time do not overwrite each other. Expiry falls on 30 Jan, as promised. The daily cleanup only deletes a party past that date or keys whose party document is gone. Old host links and cookies still work against the stored shape. The condition is that `KIDDU_TEST_HOOKS` must not be set on production: with it set, a single GET with a cookie deletes the party (finding 5).
