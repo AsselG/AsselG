@@ -89,3 +89,56 @@ it('WebP: keeps only the blocks needed to draw it, and nothing after its end', (
   const out = cleanImage(new Uint8Array(Buffer.concat([inside, chunk('ALPH', 'TestCam after the end')])))!;
   expect(Buffer.from(out.bytes).equals(clean)).toBe(true);
 });
+
+/** Reviews 2026-12-22 (findings 6, 7) and 2026-12-28 (m5, m6, m7). */
+describe('picture blocks are rebuilt or checked, not trusted by name', () => {
+  const seg = (marker: number, body: string) => {
+    const d = Buffer.from(body, 'latin1');
+    return Buffer.concat([Buffer.from([0xff, marker, (d.length + 2) >> 8, (d.length + 2) & 0xff]), d]);
+  };
+  const jpeg = Buffer.from(cleanImage(read('progressive.jpg'))!.bytes);
+  const withBlock = (...s: Buffer[]) => new Uint8Array(Buffer.concat([jpeg.subarray(0, 2), ...s, jpeg.subarray(2)]));
+  const restarts = (b: Uint8Array) => { let n = 0; for (let i = 0; i + 1 < b.length; i++) if (b[i] === 0xff && b[i + 1] >= 0xd0 && b[i + 1] <= 0xd7) n++; return n; };
+
+  for (const f of ['sideways-restarts.jpg', 'progressive-restarts.jpg']) {
+    it(`${f}: restart markers survive, camera and GPS do not, and it still knows which way is up`, () => {
+      const before = read(f), out = cleanImage(before)!.bytes;
+      expect(restarts(before)).toBeGreaterThan(5);
+      expect(restarts(out)).toBe(restarts(before));
+      expect(has(out, 'TestCam')).toBe(false);
+      const at = Buffer.from(out).indexOf('Exif\0\0');
+      expect(at, 'a new block with only the rotation').toBeGreaterThan(0);
+      expect(Buffer.from(out).readUInt16BE(at - 2), 'nothing else fits in it').toBe(34);
+      expect(Buffer.from(out).readUInt16BE(at + 24)).toBe(6);
+    });
+  }
+  it('data hidden inside the JFIF and Adobe blocks is cut off', () => {
+    const out = cleanImage(withBlock(seg(0xe0, 'JFIF\0\x01\x01\x00\x00\x01\x00\x01\x01\x01TestCam'), seg(0xee, 'Adobe\0\x64\0\0\0\0\x01TestCam')))!.bytes;
+    expect(has(out, 'JFIF')).toBe(true);
+    expect(has(out, 'Adobe')).toBe(true);
+    expect(has(out, 'TestCam')).toBe(false);
+  });
+  it('a colour profile that names the device is dropped, any other is kept', () => {
+    expect(has(cleanImage(withBlock(seg(0xe2, 'ICC_PROFILE\0\x01\x01....dmddTestCam')))!.bytes, 'TestCam')).toBe(false);
+    expect(has(cleanImage(withBlock(seg(0xe2, 'ICC_PROFILE\0\x01\x01....rXYZ')))!.bytes, 'rXYZ')).toBe(true);
+  });
+  it('a JPEG that lost its end marker is repaired, not refused', () => {
+    expect(Buffer.from(cleanImage(new Uint8Array(jpeg.subarray(0, -2)))!.bytes).equals(jpeg)).toBe(true);
+  });
+
+  const chunk = (type: string, body: Buffer) => { const h = Buffer.alloc(8); h.write(type, 0, 'latin1'); h.writeUInt32LE(body.length, 4); return Buffer.concat([h, body, Buffer.alloc(body.length % 2)]); };
+  it('data hidden inside a frame of an animated WebP is dropped, the frames stay', () => {
+    const b = Buffer.from(read('animated.webp')), at = b.indexOf('ANMF'), len = b.readUInt32LE(at + 4);
+    const frame = b.subarray(at + 8, at + 8 + len);
+    const bad = Buffer.concat([b.subarray(0, at), chunk('ANMF', Buffer.concat([frame, chunk('GPSx', Buffer.from('TestCam '))])), b.subarray(at + 8 + len + (len % 2))]);
+    bad.writeUInt32LE(bad.length - 8, 4);
+    const out = Buffer.from(cleanImage(new Uint8Array(bad))!.bytes);
+    expect(out.includes('TestCam')).toBe(false);
+    expect(out.equals(Buffer.from(cleanImage(new Uint8Array(b))!.bytes))).toBe(true);
+    expect(out.toString('latin1').split('ANMF').length - 1).toBe(2);
+  });
+  it('a WebP without any picture in it is refused', () => {
+    const b = Buffer.from(read('photo-with-exif.webp')); b.writeUInt32LE(0, 4);
+    expect(cleanImage(new Uint8Array(b))).toBeNull();
+  });
+});

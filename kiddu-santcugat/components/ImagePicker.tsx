@@ -40,7 +40,8 @@ export default function ImagePicker({ id, label, help, onlyPictures, removeLabel
     // Phones may report HEIC or nothing; anything that is not an image is refused here, the server checks the bytes again.
     if (!file.type.startsWith('image/')) { setError(true); return clear(); }
     setError(false);
-    if (!OK_TYPES.includes(file.type) || file.size > SHRINK_OVER) {
+    // Every JPEG is redrawn, not only big ones: phones store many photos sideways with a "turn me" note that cleaning removes.
+    if (!OK_TYPES.includes(file.type) || file.type === 'image/jpeg' || file.size > SHRINK_OVER) {
       const small = await shrink(file);
       if (small && typeof DataTransfer !== 'undefined') {
         const dt = new DataTransfer(); dt.items.add(small); el.files = dt.files; file = small;
