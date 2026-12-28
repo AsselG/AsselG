@@ -1,0 +1,104 @@
+# Probe output, 2026-12-28, on 0d72b38 (local only)
+
+## jpeg.probe.ts
+[jpeg-probe] exif-after-scan (APP1 between scan and EOI): 5428 bytes; GPS-LEAK survives=false; iPhone survives=false; ends FFD9=true
+[jpeg-probe] comment-after-scan: 5428 bytes; GPS-LEAK survives=false; iPhone survives=false; ends FFD9=true
+[jpeg-probe] trailing data after EOI: 5428 bytes; GPS-LEAK survives=false; iPhone survives=false; ends FFD9=true
+[jpeg-probe] second SOI+EXIF after EOI: 5428 bytes; GPS-LEAK survives=false; iPhone survives=false; ends FFD9=true
+[jpeg-probe] fill bytes before markers: 5428 bytes; GPS-LEAK survives=false; iPhone survives=false; ends FFD9=true
+[jpeg-probe] APP2 MPF: 5428 bytes; GPS-LEAK survives=false; iPhone survives=false; ends FFD9=true
+[jpeg-probe] APP0 JFXX thumbnail: 5428 bytes; GPS-LEAK survives=false; iPhone survives=false; ends FFD9=true
+[jpeg-probe] APP0 JFIF with trailing bytes (kept: allowlist checks only the first 5 bytes): 5454 bytes; GPS-LEAK survives=true; iPhone survives=false; ends FFD9=true
+[jpeg-probe] APP2 ICC_PROFILE carrying text (kept by design): 5465 bytes; GPS-LEAK survives=false; iPhone survives=true; ends FFD9=true
+[rst-probe] run make-restart-jpegs.py first
+[rst-probe] run make-restart-jpegs.py first
+[jpeg-probe] APP14 Adobe carrying text (kept by design): 5446 bytes; GPS-LEAK survives=true; iPhone survives=false; ends FFD9=true
+[jpeg-probe] APP13 IPTC: 5428 bytes; GPS-LEAK survives=false; iPhone survives=false; ends FFD9=true
+[jpeg-probe] APP11 C2PA: 5428 bytes; GPS-LEAK survives=false; iPhone survives=false; ends FFD9=true
+[jpeg-probe] no EOI (truncated phone file): REJECTED
+      Tests  16 passed (16)
+[rst-probe] rst-baseline.jpg: 59749 -> 59621 bytes; GPS-LEAK-CAM survives=false; Exif survives=false
+[rst-probe] rst-progressive.jpg: 54454 -> 54326 bytes; GPS-LEAK-CAM survives=false; Exif survives=false
+
+## decode-in-browser.mjs
+[decode] orig-photo-with-gps.jpg: 640x480 pixelhash=1046740992
+[decode] orig-progressive.jpg: 64x48 pixelhash=2898086386
+[decode] case-APP0-JFIF-with-trailing-bytes-kept-allow.jpg: 640x480 pixelhash=1046740992
+[decode] case-APP0-JFXX-thumbnail.jpg: 640x480 pixelhash=1046740992
+[decode] case-APP11-C2PA.jpg: 640x480 pixelhash=1046740992
+[decode] case-APP13-IPTC.jpg: 640x480 pixelhash=1046740992
+[decode] case-APP14-Adobe-carrying-text-kept-by-design.jpg: 640x480 pixelhash=1046740992
+[decode] case-APP2-ICC-PROFILE-carrying-text-kept-by-d.jpg: 640x480 pixelhash=1046740992
+[decode] case-APP2-MPF.jpg: 640x480 pixelhash=1046740992
+[decode] case-comment-after-scan.jpg: 640x480 pixelhash=1046740992
+[decode] case-exif-after-scan-APP1-between-scan-and-EO.jpg: 640x480 pixelhash=1046740992
+[decode] case-fill-bytes-before-markers.jpg: 640x480 pixelhash=1046740992
+[decode] case-second-SOI-EXIF-after-EOI.jpg: 640x480 pixelhash=1046740992
+[decode] case-trailing-data-after-EOI.jpg: 640x480 pixelhash=1046740992
+[decode] clean-photo-with-gps.jpg: 640x480 pixelhash=1046740992
+[decode] clean-progressive.jpg: 64x48 pixelhash=2898086386
+[decode] clean-rst-baseline.jpg: 320x240 pixelhash=2346136157
+[decode] clean-rst-progressive.jpg: 320x240 pixelhash=2346136157
+[decode] rst-baseline.jpg: 240x320 pixelhash=3396478813
+[decode] rst-progressive.jpg: 240x320 pixelhash=3396478813
+
+## privacy-probe.mjs
+ok   host sees family A note
+ok   family A own phone: note/parent not echoed (by design since 0d72b38)
+
+== Q1: can someone with only the link learn the note or parent name? ==
+ok   plain page (200)
+ok   ?g=<pau> (200)
+ok   ?g=<pau>&ok=yes (200)
+ok   ?g=<pau>&err=food (200)
+ok   unsigned cookie = guest id (200)
+ok   forged signature (200)
+ok   signed cookie from another party (200)
+ok   another party signature on pau id (200)
+ok   blank answer for Pau: redirect (303)
+ok   blank answer for Pau: thanks page (200)
+ok   blank answer for Pau: next visit (200)
+     attacker now sees the "Remove my note" box for Pau: true
+ok   non-blank answer (status no) for Pau then page (200)
+ok   new child typed "pau": thanks page (200)
+     -> matched existing Pau
+ok   new child typed " PAU ": thanks page (200)
+     -> matched existing Pau
+ok   new child typed "Pau  ": thanks page (200)
+     -> matched existing Pau
+ok   new child typed "Pàu": thanks page (200)
+     -> new/other guest (/en/party/F9uEKFQLJC_EPqPy?g=MONgpW-f&ok=yes)
+ok   new child typed "Paú": thanks page (200)
+     -> new/other guest (/en/party/F9uEKFQLJC_EPqPy?g=_utwJGMh&ok=yes)
+ok   ics (200)
+ok   image route (no image) (404)
+ok   ask redirect (303)
+ok   ask thanks page (200)
+ok   ask empty (error redirect) (303)
+ok   answer with bad status (error redirect) (303)
+ok   answer bad food (error redirect + page) (200)
+ok   host page without key (404)
+ok   host page with wrong key cookie (404)
+ok   host link with wrong key (404)
+ok   host action without key (404)
+ok   home page with guest cookie (200)
+ok   page in ca (200)
+ok   page in es (200)
+
+== Q2: ordinary use (no tampering) ==
+FAIL second parent from another phone with a different note keeps the allergy note (data-child="Nil"> Nil answered by Jordi I will pick him up at 19:30 Coming Pizza 1 Remove Remove Nil and the answer )
+FAIL a blank-name answer from another parent is not shown as "answered by" the first parent (data-child="Ona"> Ona answered by Marta Not coming Remove Remove Ona and the answer )
+ok   own phone sees "Remove my note"
+ok   "Remove my note" removes it (data-child="Biel"> Biel Coming Pizza 1 Remove Remove Biel and the answer )
+FAIL simultaneous note + blank answer keeps the note (12/12 notes lost)
+
+privacy checks: 31/31 without a leak; failures overall: 3
+ok   "Remove my note" removes it (data-child="Biel"> Biel Coming Pizza 1 Remove Remove Biel and the answer )
+FAIL simultaneous note + blank answer keeps the note (10/12 notes lost)
+ok   same pair one after the other keeps the note
+
+== stale signed cookie: what a phone that once answered for a child sees later ==
+ok   stale cookie: no note / parent name
+     stale cookie pre-fills the family's adults count (not shown anywhere else on the public page): 3
+
+privacy checks: 31/31 without a leak; failures overall: 3
