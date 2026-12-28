@@ -19,14 +19,15 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
    And:
    - *Cancelled or postponed in the title:* off the site at once, however many there are. Only the page that said so can take it back.
    - *Gone from the feed:* taken off, and back if it is listed again. If most of a feed disappears at once that is a fault: nothing is taken off and the source shows an error. If a web page still lists it, it goes off too and the editor is asked.
+   - *Web pages wait for you.* In a town with a feed, an event that was read from a web page never publishes itself, and a web page changes nothing in an event the feed knows: it may be behind.
    - *Both are under "Taken off by the source"* in the queue. If the organiser tells you it does take place, tick the box and publish. It stays until the source says something new.
    - *Its source was switched off:* its events go to the queue once, because nobody would notice a cancellation. What the editor then publishes stays. When the source is switched on again, what an editor had published waits with a note; the rest comes back by itself.
    - *A review page left open:* if the event changed meanwhile, nothing is saved. A button pressed while the job runs wins over the job.
    - *A second entry says "cancelled"* while the first is still listed: when the day is the same and one title contains the other, the first goes off and the editor is asked, once (Assel, 28 Dec 2026). An entry Kiddu already knew as its own event, at another time or place, only cancels itself.
-   - *The filter in `config/sources.yaml`* (`types_with`, `titles_with`, `titles_without`) decides which **new** events come in. An event Kiddu already knows is always read. If it no longer passes, the editor is asked. To drop one that is already in, reject it.
+   - *The filter in `config/sources.yaml`* (`types_with`, `titles_with`, `titles_without`) decides which **new** events come in. An event Kiddu already knows is always read. If it no longer passes, for example because the town hall took it out of the category for children, it goes off and the editor is asked, also when they had published it. To drop one that is already in, reject it.
    - *Only the text changed:* the new part is highlighted under "Source text", and what disappeared is listed below it.
    - *Several warnings* are all listed, also ones answered before the event came back to the queue. One never hides another.
-   - *One feed per town* (Assel, 28 Dec 2026). Two feeds can contradict each other, so only the first `type: rss` source that is switched on is read; a second one shows an error on the dashboard. To change the feed, replace its address: decisions stay, and only what is different from what the editor saw is asked.
+   - *One feed per town* (Assel, 28 Dec 2026). Two feeds can contradict each other, so only the first `type: rss` source that is switched on is read; a second one shows an error on the dashboard. To change the feed, replace its address: it is still the same source, so decisions stay and only what is different from what the editor saw is asked. What the new address does not list goes off and waits in the queue.
    - *A feed that is no longer read* (switched off, deleted, another address) is not shown as "the source now". The page says so until the event is read again.
    - *Two entries with the same title, time and place* are two events. If the editor refused the first, the second is refused too.
    On the review page:

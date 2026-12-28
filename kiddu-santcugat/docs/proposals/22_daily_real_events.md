@@ -85,7 +85,8 @@ After an editor decides on an event, any change in the town hall's entry takes i
 both versions; decisions are remembered for months. Events nobody decided on keep following the town hall by themselves, except when the text
 announces a change. When a second entry on the same day says "cancelled" and one title contains the other ("Contes. Cancel·lat per pluja"), the first one goes off and the
 editor is asked. An entry Kiddu already knew as its own event, at another time or place, only cancels itself: the family films run twice a day.
-One feed per town. The category and the title words of a feed decide only which new events come in.
+One feed per town. It is one source whatever its address. The category and the title words of a feed decide which new events come in; when
+an event leaves them, the editor is asked. An event read from a web page always waits for the editor.
 
 Public parks, squares and playgrounds are open to everyone, so they show on whatever day a parent picks, even without listed hours. Hours that
 are listed still count, and other places without hours (a library, a museum) show only under "Any time". Optional line for feature 02:

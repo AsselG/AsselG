@@ -228,10 +228,11 @@ had dropped it since. Each fix was taken out in a copy to see its test fail.
 Real agenda (`probes/builder-switch.mts`): one feed gives the same as two, 70 public and 3 without a location; after the change of settings every decision stays.
 Own random days (`probes/builder-random.mts`, rewritten for one feed that changes address, is down or switched off): 2,352 days, no broken rule.
 
-## Round 13: ff30a70 safe with today's settings, two MAJORs open, nothing deployed
+## Round 13: ff30a70 safe with today's settings, two MAJORs open; deployed with today's settings
 28 Dec 2026, `6607787..ff30a70`: 0 BLOCKER, 2 MAJOR, 3 MINOR; gate green. The four MAJORs of round 12 are closed. The reviewer calls it safe to deploy with
-today's settings, and with the proposed ones as long as the feed block is replaced in one edit and web pages stay off. Not deployed: the condition was
-that nothing serious is open. All five reproduced here with the reviewer's probe. No fix started; Assel decides.
+today's settings, and with the proposed ones as long as the feed block is replaced in one edit and web pages stay off. The condition was
+that nothing serious is open, so Assel was asked, and said yes to deploying ff30a70 with today's settings before the fixes. All five were reproduced here first.
+Deployed 28 Dec (`6b32b94327bbc2a0999044c5`): health, party script, note probe (19 ids, 0 notes) fine; the 16 family records are byte for byte the same.
 | Finding | Needs |
 |---|---|
 | M1 Published while its feed was off, then dropped by the feed at its new address: stays public | a feed switched off, and on again at another address |
@@ -242,6 +243,14 @@ that nothing serious is open. All five reproduced here with the reviewer's probe
 
 The builder's random days find M1 with `SEED=13`; the two seeds run before the commit did not. Proposed: the feed of a town is one source whatever its
 address (M1, m1, m3), and an event from a web page always waits for the editor (M2).
+
+Fixed after the deploy, tests first (15 failed before): the two rules above, and an event that leaves the filter of its feed is asked about also when an
+editor published it (m2). What a new address does not list goes off and waits in the queue; before, it was not noticed.
+Found while fixing, also fixed: those waiting events counted as "suddenly missing" every next morning, which would have kept a cancelled event on the site;
+and a notice was not named again when a web page had been read since. Two fixes without effect were removed again. Every other one was taken out in a copy to
+see a test fail. The random days now also read a web page by hand that may be behind: that is how the second one was found.
+Gate: 334 unit tests, 155 browser tests. Random days with seeds 1, 13 and 4242: 3,160 days, no broken rule. The real agenda gives the same as before.
+Not deployed: needs a fresh review.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).

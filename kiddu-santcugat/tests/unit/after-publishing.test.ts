@@ -470,17 +470,6 @@ describe('questions to the editor', () => {
     await run(D2); expect(await on('Taller'), 'nothing changed').toHaveLength(1); town[0].hora = '17:00'; await run(D3); await editor('Taller', { start: '2027-01-05T17:00' }, D3); await run(D4); expect(await on('Taller')).toHaveLength(1);
     town[0].desc = 'Porteu coixí.'; await run(D5); const d = await draftOf('Taller'); expect(differences(d)).toEqual([]); expect(nowSays(d)).not.toContain('11:00'); expect(d.sources).toHaveLength(1); expect(seenOf(d)).toBeTruthy();
   });
-  it('another address, and that first morning the new page cannot be read (M3)', async () => {
-    const { differences } = await lib(), e = { title: 'Taller infantil', guid: '7' }, tidy = (now: string) => runPipeline({ area: 'sant-cugat', ai: false, now, tidy: true });
-    kids = [{ ...e, hora: '17:00' }, other]; await run(); await editor('Taller', { start: '2027-01-05T11:00' }); expect(differences(await draftOf('Taller'))).toHaveLength(1);
-    read('town'); town = [{ ...e }, reis]; townDown = true; await tidy(D2); expect((await draftOf('Taller')).unread).toBe(true); townDown = false; await tidy(D3);
-    const d = await draftOf('Taller'); expect(differences(d)).toEqual([]); expect([d.sources.length, d.unread]).toEqual([1, undefined]); expect(await issues('Taller')).toMatch(/changed at the source/);
-  });
-  it.each([true, false])('the old address said "cancelled", the new one lists it as usual: the editor is asked; decided before: %s', async (decided) => {
-    const e = { title: 'Taller infantil', guid: '7' }, tidy = (now: string) => runPipeline({ area: 'sant-cugat', ai: false, now, tidy: true });
-    kids = [{ ...e }, other]; await run(); if (decided) await editor('Taller'); kids[0].title = 'CANCEL·LAT Taller infantil'; await run(D2); expect(await on('Taller')).toEqual([]);
-    read('town'); town = [{ ...e }, reis]; await tidy(D3); await tidy(D4); expect(await on('Taller')).toEqual([]); expect(await issues('Taller')).toMatch(/said cancelled/); await editor('Taller', {}, D4); await tidy(D5); expect(await on('Taller')).toHaveLength(1);
-  });
   it('an event no page lists any more because its feed was switched off: the draft says so, waiting or taken off', async () => {
     const file = process.env.KIDDU_SOURCES_PATH!, all = readFileSync(file, 'utf8'), j = JSON.parse(all), tidy = (now: string) => runPipeline({ area: 'sant-cugat', ai: false, now, tidy: true });
     kids = [{ title: 'Contes', guid: '7' }, { title: 'Circ', guid: '8' }, other]; await tidy('2026-12-28T04:00'); await unpublish(`s-${(await draftOf('Contes')).id}`, D2); kids.splice(1, 1); await tidy(D2);
@@ -590,5 +579,82 @@ describe('one feed per town', () => {
   it('switched on again, but down that morning: it says so and nothing is public until it was read (m2)', async () => {
     kids = [{ title: 'Contes', guid: '1' }, { title: 'Circ', guid: '2' }, other]; await tidy('2026-12-28T04:00'); await editor('Contes'); read(); await tidy(D2); read('kids'); down = true; await tidy(D3);
     expect(await shown()).toEqual([]); expect(await issues('Contes')).toMatch(/read again/); down = false; await tidy(D4); expect(await shown()).toEqual(['Altre', 'Circ']);
+  });
+});
+
+/** Independent review round 13: the feed of a town is one source whatever its address; what a web page says waits for the editor. */
+describe('one feed, whatever its address', () => {
+  const lib = () => import('../../lib/gathering');
+  const editor = async (title: string, change: Record<string, unknown> = {}, now = '2026-12-28T09:00') => { const d = await draftOf(title); await publishDraft({ ...d, edited: true, confirmed: d.cancelledBy?.length ? true : undefined, item: { ...d.item, ...change } }, 'editor', now); };
+  const tidy = (now: string) => runPipeline({ area: 'sant-cugat', ai: false, now, tidy: true }), issues = async (t: string) => (await draftOf(t)).issues.join(' | ');
+  const other = { title: 'Altre', guid: 'o', day: '20/02/2027' }, contes = { title: 'Contes', guid: '1' }, D1 = '2026-12-28T04:00', D4 = '2026-12-31T04:00', D5 = '2027-01-01T04:00';
+  const web = async (now: string, start = '2027-01-05T11:00', price: number | null = null, placeName = 'Plaça Barcelona') => {
+    const x = { kind: 'event', title: 'Contes', summary: '', language: 'ca', themes: ['fun'], ageMin: null, ageMax: null, price, isFree: null, indoor: true, start, end: null, placeName, address: null, town: null, bookingUrl: null, evidence: { title: 'x', date: 'x', price: null, age: null, place: null } };
+    town = [{ title: `x ${now}` }]; await runPipeline({ area: 'sant-cugat', now, only: 'page', extractor: { extract: async () => ({ ok: true, data: { items: [x] }, usage: { input: 0, output: 0 } }) } as never });
+  };
+  it.each([[true, 'published'], [false, 'published'], [true, 'waiting'], [false, 'waiting']])('published while its feed was off, dropped by the feed at its new address (M1); a day off: %s, %s', async (off, then) => {
+    kids = [{ ...contes }, other]; await tidy(D1); await editor('Contes'); if (off) { read(); await tidy(D2); if (then === 'published') await editor('Contes', {}, D2); }
+    read('town'); town = [other]; await tidy(D3); expect(await on('Contes')).toEqual([]); expect(await issues('Contes')).toMatch(/no longer lists it/); expect((await draftOf('Contes')).unread).toBeUndefined();
+    await editor('Contes', {}, D3); await tidy(D4); expect(await on('Contes'), 'the editor answered').toHaveLength(1); town = [{ ...contes, hora: '17:00' }, other]; await tidy(D5); expect(await on('Contes')).toEqual([]);
+  });
+  it('a new address that cannot be read on its first morning is like any morning without the feed', async () => {
+    const { differences } = await lib(); kids = [{ ...contes, hora: '17:00' }, other]; await tidy(D1); await editor('Contes', { start: '2027-01-05T11:00' }); read('town'); town = [{ ...contes }, other]; townDown = true; await tidy(D2);
+    expect(await shown()).toEqual(['Altre', 'Contes']); expect(await issues('Contes')).toBe(''); townDown = false; await tidy(D3); expect(await issues('Contes')).toMatch(/changed at the source/); const d = await draftOf('Contes'); expect(differences(d)).toEqual([]); expect(d.sources).toHaveLength(1);
+  });
+  it('a new address that lists hardly anything: every event it does not list goes to the editor, none stays public in silence', async () => {
+    kids = [...many(12).map((e, n) => ({ ...e, guid: `${n}` })), other]; await tidy(D1); expect(await shown()).toHaveLength(13); read('town'); town = [other]; await tidy(D2); expect(await shown()).toEqual(['Altre']); expect(await listDrafts('pending')).toHaveLength(12);
+    town = kids; await tidy(D3); expect(await shown(), 'listed after all').toHaveLength(13);
+  });
+  it('what the new address does not list waits, and hides no cancellation the mornings after', async () => {
+    kids = [...many(12).map((e, n) => ({ ...e, guid: `${n}` })), { ...contes, guid: 'c' }, other]; await tidy(D1); await editor('Contes'); read('town'); town = [{ ...contes, guid: 'c' }, other]; await tidy(D2); expect(await listDrafts('pending')).toHaveLength(12);
+    town = [other]; const r = await tidy(D3); expect(r.sources.filter((x) => /missing/.test(x.error ?? ''))).toEqual([]); expect(await on('Contes')).toEqual([]); expect(await listDrafts('pending'), 'still asked').toHaveLength(12);
+  });
+  it.each([true, false])('cancelled in the title at the old address, listed as usual at the new one: the same feed takes it back; decided before: %s', async (decided) => {
+    kids = [{ ...contes }, other]; await tidy(D1); if (decided) await editor('Contes'); kids[0].title = 'CANCEL·LAT Contes'; await tidy(D2); expect(await on('Contes')).toEqual([]);
+    read('town'); town = [{ ...contes }, other]; await tidy(D3); expect(await on('Contes')).toHaveLength(decided ? 0 : 1); if (decided) expect(await issues('Contes')).toMatch(/lists it again/);
+  });
+  it('confirmed although cancelled: a new address that says the same asks nothing (m1)', async () => {
+    kids = [{ ...contes }, other]; await tidy(D1); kids[0].title = 'CANCEL·LAT Contes'; await tidy(D2); await editor('Contes', {}, D2); await tidy(D3); read('town'); town = kids; await tidy(D4); expect(await on('Contes')).toHaveLength(1);
+  });
+  it('an address on another site: still the feed of this town', async () => {
+    kids = [{ ...contes }, { title: 'Circ', guid: '2' }, other]; await tidy(D1); await editor('Contes'); await editor('Circ'); const j = JSON.parse(sourcesFile), l = j.areas['sant-cugat']; l[0].id = 'nou'; l[0].url = l[0].url.replace('localhost', '127.0.0.1'); writeFileSync(process.env.KIDDU_SOURCES_PATH!, JSON.stringify(j));
+    kids.splice(1, 1); await tidy(D2); expect(await on('Contes')).toHaveLength(1); expect(await on('Circ')).toEqual([]); expect(await issues('Circ')).toMatch(/no longer lists it/); expect(await listDrafts()).toHaveLength(3);
+  });
+  it.each([['the same address', false], ['a new address', true]])('dropped by the feed, then read by hand from a web page: %s (M2a)', async (_, moved) => {
+    kids = [{ ...contes }, other]; await tidy(D1); kids.shift(); await tidy(D2); if (moved) { read('town'); town = [other]; await tidy(D3); } await web(D4); await web(D5); expect(await on('Contes')).toEqual([]); expect(await issues('Contes')).toMatch(/another page still does/);
+  });
+  it.each(['dropped on the morning of a new address', 'its feed is switched off', 'still listed'])('a notice, then a web page read by hand: %s (M2b)', async (how) => {
+    kids = [{ ...contes, desc: 'Avís: es trasllada a dijous' }, other]; await tidy(D1); if (how.startsWith('its')) read(); else if (how.startsWith('dropped')) { read('town'); town = [other]; }
+    if (how !== 'still listed') await tidy(D2); await web(D3); await web(D4); expect(await on('Contes')).toEqual([]); expect(await issues('Contes')).toMatch(/mentions a cancellation/); expect(await listDrafts()).toHaveLength(2);
+  });
+  it('a notice an editor accepted, a web page read by hand, then the feed is switched off: the notice is named again', async () => {
+    kids = [{ ...contes, desc: 'Avís: es trasllada a dijous' }, other]; await tidy(D1); await editor('Contes'); await web(D2); read(); await tidy(D3);
+    expect(await issues('Contes')).toMatch(/no longer read/); expect(await issues('Contes')).toMatch(/mentions a cancellation/);
+  });
+  it('the feed moved it and the web page is behind: one event is public, the other waits and says why (M2c)', async () => {
+    kids = [{ ...contes }, other]; await tidy(D1); kids[0].hora = '17:00'; await tidy(D2); await web(D3); expect(await on('Contes')).toEqual(['2027-01-05T17:00']); await web(D4); expect(await on('Contes')).toEqual(['2027-01-05T17:00']);
+    const w = (await listDrafts('pending')); expect(w).toHaveLength(1); expect(w[0].issues.join()).toMatch(/web page/);
+  });
+  it('only on a web page, at a place Kiddu knows: nothing is missing, and still it waits', async () => {
+    kids = [other]; await tidy(D1); await web(D2, undefined, null, 'Biblioteca de prova'); expect(await on('Contes')).toEqual([]); expect(await issues('Contes')).toBe("Check: read from a web page, not from the town hall's feed");
+  });
+  it('first on a web page, then in the feed: the feed publishes it; the web page never changes what the feed said', async () => {
+    kids = [other]; await tidy(D1); await web(D2); expect(await on('Contes'), 'first reading').toEqual([]); kids = [{ ...contes, desc: 'Preu: 7 €' }, other]; await tidy(D3); expect(await on('Contes')).toHaveLength(1);
+    await web(D4, undefined, 3); const i = (await listItems()).find((x) => x.title.ca === 'Contes')!; expect(i.price).toBe(7); expect((await draftOf('Contes')).item.price).toBe(7); expect(await listDrafts()).toHaveLength(2);
+  });
+  it('a town that had only web pages gets a feed: what waits from a web page keeps waiting', async () => {
+    allow(false); const j = JSON.parse(sourcesFile); j.areas['sant-cugat'] = j.areas['sant-cugat'].filter((x: { type: string }) => x.type !== 'rss'); writeFileSync(process.env.KIDDU_SOURCES_PATH!, JSON.stringify(j));
+    await web(D1); expect(await listDrafts('pending')).toHaveLength(1); allow(true); kids = [other]; read('kids'); await tidy(D2); await web(D3); expect(await on('Contes')).toEqual([]); expect(await issues('Contes')).toMatch(/web page/);
+  });
+  it('off, and still on a web page that is switched on: nobody reads the town hall, so the editor is asked', async () => {
+    kids = [{ ...contes }, other]; await tidy(D1); await web(D1); expect(await on('Contes')).toHaveLength(1); read(); await tidy(D2); expect(await on('Contes')).toEqual([]); expect(await issues('Contes')).toMatch(/no longer read/); expect((await draftOf('Contes')).unread).toBe(true);
+  });
+  it('an event an editor decided on leaves the category for children: asked once, and not when it comes back (m2)', async () => {
+    read('town'); town = [{ ...contes }, other]; await tidy(D1); await editor('Contes'); town[0].tipus = 'Conferències'; await tidy(D2); expect(await on('Contes')).toEqual([]); expect(await issues('Contes')).toMatch(/still for families/); expect(await issues('Contes')).toMatch(/left the filter/);
+    await editor('Contes', {}, D2); await tidy(D3); expect(await on('Contes')).toHaveLength(1); town[0].tipus = 'Infantils'; await tidy(D4); expect(await on('Contes')).toHaveLength(1);
+  });
+  it('the old feed left in the file as a second one: what is over leaves the queue (m3)', async () => {
+    allow(false); kids = [{ title: 'Vell', guid: '1', day: '30/12/2026' }, other]; await tidy(D1); const j = JSON.parse(sourcesFile), l = j.areas['sant-cugat']; l[1].enabled = true; [l[0], l[1]] = [l[1], l[0]]; writeFileSync(process.env.KIDDU_SOURCES_PATH!, JSON.stringify(j)); town = [other];
+    await tidy(D2); await tidy('2027-01-20T04:00'); expect(await draftOf('Vell')).toBeUndefined();
   });
 });

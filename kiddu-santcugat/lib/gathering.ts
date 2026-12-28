@@ -17,6 +17,8 @@ export interface SourceRef {
   says?: Says;
   /** Questions its text raises. Kept per source: what one page announces, another page does not take back. */
   asks?: string[];
+  /** The feed got another address since it last listed this event. */
+  moved?: true;
   /** Until when it lasts, as this source last said; an editor may have corrected the item to something else. */
   until?: string;
 }
@@ -44,7 +46,7 @@ export interface Draft {
   read?: Record<string, string>;
   /** Second entries (by number) that say this event is cancelled, and what they said when the editor was asked. */
   second?: Record<string, string>;
-  /** None of its sources is read any more, so nobody would notice a cancellation: the editor was told. */
+  /** The town's feed (or its only source) is not read any more, so nobody would notice a cancellation: the editor was told. */
   unread?: boolean;
 }
 
