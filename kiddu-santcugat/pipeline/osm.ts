@@ -70,7 +70,7 @@ const size = (e: OsmElement) => (e.bounds ? (e.bounds.maxlat - e.bounds.minlat) 
 
 export function osmPlaces(elements: OsmElement[], ctx: { now: string; town: string }): { key: string; v: Verified }[] {
   const out = new Map<string, { key: string; v: Verified }>();
-  const add = (e: OsmElement, name: string, k: { themes: Theme[]; indoor: boolean; free?: boolean }, facilities: string[]) => {
+  const add = (e: OsmElement, name: string, k: { themes: Theme[]; indoor: boolean; free?: boolean; publicSpace?: boolean }, facilities: string[]) => {
     const pos = at(e), t = e.tags ?? {};
     if (!pos) return;
     const fac = [...facilities, ...(t.toilets === 'yes' ? ['Toilets'] : []), ...(t.wheelchair === 'yes' ? ['Wheelchair access'] : [])];
@@ -80,7 +80,7 @@ export function osmPlaces(elements: OsmElement[], ctx: { now: string; town: stri
       id: '', type: 'place', status: 'draft', title: { ca: name }, originalLanguage: 'ca', descriptionAiGenerated: false,
       themes: k.themes, ageMin: age(t.min_age), ageMax: age(t.max_age), price: t.fee === 'yes' ? null : t.fee === 'no' || k.free ? 0 : null,
       indoor: k.indoor, lat: Math.round(pos.lat * 1e6) / 1e6, lng: Math.round(pos.lng * 1e6) / 1e6,
-      address: street, town: ctx.town, placeName: name, openingHours: openingHours(t.opening_hours), facilities: fac.length ? fac : undefined,
+      address: street, town: ctx.town, placeName: name, openingHours: openingHours(t.opening_hours), publicSpace: k.publicSpace, facilities: fac.length ? fac : undefined,
       sourceUrl: `https://www.openstreetmap.org/${e.type}/${e.id}`, lastChecked: ctx.now.slice(0, 10),
     };
     const key = `osm|${e.type}/${e.id}`;
@@ -91,12 +91,12 @@ export function osmPlaces(elements: OsmElement[], ctx: { now: string; town: stri
   const greens = elements.filter((e) => e.tags?.name && isOpenToAll(e.tags) && (GREEN.includes(e.tags.leisure ?? '') || e.tags.place === 'square') && at(e));
   for (const pg of playgrounds) {
     const pos = at(pg)!, own = pg.tags?.name;
-    if (own && !GENERIC.test(norm(own))) { add(pg, own, { themes: ['fun'], indoor: false, free: true }, ['Playground']); continue; }
+    if (own && !GENERIC.test(norm(own))) { add(pg, own, { themes: ['fun'], indoor: false, free: true, publicSpace: true }, ['Playground']); continue; }
     // No name of its own: the smallest park or square around it, else the nearest one a few steps away.
     const around = greens.filter((g) => inside(g, pos)).sort((a, b) => size(a) - size(b))[0];
     const d = (g: OsmElement) => distanceKm(pos.lat, pos.lng, at(g)!.lat, at(g)!.lng);
     const near = around ?? greens.filter((g) => d(g) <= NEAR_KM).sort((a, b) => d(a) - d(b))[0];
-    if (near && !GENERIC.test(norm(near.tags!.name))) add(near, near.tags!.name, { themes: ['fun', 'nature'], indoor: false, free: true }, ['Playground']);
+    if (near && !GENERIC.test(norm(near.tags!.name))) add(near, near.tags!.name, { themes: ['fun', 'nature'], indoor: false, free: true, publicSpace: true }, ['Playground']);
   }
   for (const e of elements) {
     const t = e.tags ?? {}, k = KINDS.find((x) => x.values.includes(t[x.tag] ?? ''));

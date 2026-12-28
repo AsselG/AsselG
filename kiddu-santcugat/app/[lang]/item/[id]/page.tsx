@@ -74,7 +74,7 @@ export default async function ItemPage({ params }: { params: Promise<{ lang: str
         </Fact>
         {item.type === 'place' && (
           <Fact icon={ic(Clock)} label={t(L, 'openingHours')} id="opening-hours">
-            {!h ? t(L, 'hoursUnknown') : h === 'always' ? t(L, 'alwaysOpen') : (
+            {!h ? t(L, item.publicSpace ? 'publicSpace' : 'hoursUnknown') : h === 'always' ? t(L, 'alwaysOpen') : (
               <ul>{WEEK.map((w) => (<li key={w}>{t(L, w)}: {h[w]?.length ? h[w]!.map(([a, b]) => `${a}–${b}`).join(', ') : '—'}</li>))}</ul>
             )}
           </Fact>

@@ -27,6 +27,8 @@ export interface Item {
   town: string;
   placeName?: string;
   openingHours?: OpeningHours;
+  /** A public square, park or playground: open to everyone, so without listed hours it counts as open every day. */
+  publicSpace?: boolean;
   facilities?: string[];
   /** Events: local date-times, Europe/Madrid, "YYYY-MM-DDTHH:MM" */
   start?: string;

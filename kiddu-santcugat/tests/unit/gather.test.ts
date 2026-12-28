@@ -180,6 +180,18 @@ describe('places from OpenStreetMap', () => {
     expect(osmReads).toBe(2);
     expect((await listItems())[0].lastChecked).toBe('2027-01-04');
   });
+  it('a public square shows on any day a parent picks; a library without hours does not', async () => {
+    osm = [
+      el('way', 1, { place: 'square', name: 'Plaça de Prova' }), el('node', 2, { leisure: 'playground' }),
+      el('node', 7, { amenity: 'library', name: 'Biblioteca' }),
+      el('way', 8, { leisure: 'park', name: 'Parc amb Porta', opening_hours: 'Mo-Fr 08:00-20:00' }, [41.48, 2.09]), el('node', 9, { leisure: 'playground' }, [41.48, 2.09]),
+    ];
+    await run('2026-12-28T04:00');
+    const { visibleItems } = await import('../../lib/filters');
+    const on = async (when: 'today' | 'weekend') => visibleItems(await listItems(), { when }, { now: '2026-12-28T10:00', center: [41.47, 2.08], radiusKm: 8, warnAfterDays: 30, hideAfterDays: 90 }).map((x) => x.item.title.ca).sort();
+    expect(await on('today'), 'Monday').toEqual(['Parc amb Porta', 'Plaça de Prova']);
+    expect(await on('weekend'), 'hours that are known still count').toEqual(['Plaça de Prova']);
+  });
   it('hours we cannot read are "not specified", never guessed', async () => {
     const { openingHours } = await import('../../pipeline/osm');
     expect(openingHours('24/7')).toBe('always');

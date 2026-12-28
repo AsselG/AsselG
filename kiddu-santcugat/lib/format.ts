@@ -31,7 +31,7 @@ export function whenLabel(item: Item, lang: Lang, now: string): string {
     return `${dayLabel(dateOf(item.start), lang)}, ${item.start.slice(11)}${item.end ? `–${item.end.slice(11)}` : ''}`;
   }
   const h = item.openingHours;
-  if (!h) return t(lang, 'hoursUnknown');
+  if (!h) return t(lang, item.publicSpace ? 'publicSpace' : 'hoursUnknown');
   if (h === 'always') return t(lang, 'alwaysOpen');
   const today = dateOf(now);
   const open = isOpenOnDay(item, today);

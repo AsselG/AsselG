@@ -59,13 +59,12 @@ Feature: Real events and places, every morning
     Given a playground without a name inside a named park
     When places are gathered from OpenStreetMap
     Then families see the park with a playground
-    And the opening hours say "not specified"
+    And the page says it is a public space instead of making up opening hours
 ```
 
-## One decision for you: parks when a parent picks a day
-Feature 02 says a day filter shows "places open in that period". Almost no park in OpenStreetMap has opening hours, so in a try-out with
-real data 24 of 25 parks were hidden under "This weekend" and only visible under "Any time". The code follows your scenario as written.
-If you want them shown, change that line of feature 02 to:
+## Decided by Assel, 28 December 2026
+Public parks, squares and playgrounds are open to everyone, so they show on whatever day a parent picks, even without listed hours. Hours that
+are listed still count, and other places without hours (a library, a museum) show only under "Any time". Optional line for feature 02:
 ```gherkin
-    Then I only see events happening in that period, places open in that period, and outdoor places whose hours are not specified
+    And public parks, squares and playgrounds without listed hours count as open
 ```

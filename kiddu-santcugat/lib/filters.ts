@@ -42,8 +42,8 @@ function matchesWhen(item: Item, days: string[], now: string): boolean {
     const endDay = item.end ? dateOf(item.end) : startDay;
     return days.some((d) => d >= startDay && d <= endDay) && !isExpired(item, now);
   }
-  // Places: open on at least one day of the period. Unknown hours are not shown for a time filter.
-  return days.some((d) => isOpenOnDay(item, d) === true);
+  // Places: open on at least one day of the period. Without listed hours only public spaces count as open (Assel, 28 Dec 2026).
+  return days.some((d) => isOpenOnDay(item, d) ?? !!item.publicSpace);
 }
 
 export function isFree(item: Item): boolean {
