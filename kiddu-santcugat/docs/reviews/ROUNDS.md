@@ -164,6 +164,18 @@ decided on follow the town hall by themselves, except when the text announces a 
 The reviewer's random days with five seeds (3,325 days, 6,650 presses of the editor's buttons): no broken rule.
 Tests: `tests/unit/after-publishing.test.ts`, `tests/unit/spread.test.ts`, `tests/ux/editor.spec.ts`.
 
+## Round 10: 17435cc not cleared, nothing deployed
+28 Dec 2026, `ffa7d47..17435cc`: 0 BLOCKER, 4 MAJOR, 8 MINOR; gate green. The five MAJORs of round 9 are closed. Reproduced here with the
+reviewer's probes: M1-M4, m1-m6. m7 (dark mode contrast) and m8 (five parts without a failing test) not rerun. No fix started; Assel decides.
+| Finding | Proposed |
+|---|---|
+| M1 The "Known place" list wins over the place the editor typed (also in the live version, which has no published events) | use the list only when the editor changed it; ask when both changed |
+| M2 With a word filter, a renamed event counts as gone; once republished, its later moves are missed | the filter decides only about new events |
+| M3 Without a time in the feed, a changed last day is not shown | compare and show both days |
+| M4 An open page misses a second change of only the last day or the map point | put the source's fingerprint in the page's mark |
+
+m6 needs a decision: a cancellation written as a second entry, while the first is still listed. Proposed: ask the editor.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
