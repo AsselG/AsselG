@@ -1,0 +1,79 @@
+// Round 14 probes V1-V14 at deaa67f: one feed whatever its address, web pages, OpenStreetMap, the category. A fake town hall; no request leaves this machine.
+// Run in kiddu-santcugat:  npm run config && npx tsx --conditions=react-server docs/reviews/probes/round14-probe.mts
+// The same file runs on ff30a70 (copy it there) to see what is new in this range.
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+const dir = mkdtempSync(path.join(tmpdir(), 'r14-'));
+Object.assign(process.env, { KIDDU_STORE_DIR: path.join(dir, 'store'), KIDDU_TEST_HOOKS: '1', KIDDU_SOURCES_PATH: path.join(dir, 's.json') });
+const auto = (on: boolean) => { process.env.KIDDU_SITE_OVERRIDES = JSON.stringify({ publishing: { auto_publish: on }, pipeline: { request_delay_ms: 0 } }); };
+type Ev = { title: string; id?: string; day?: string; hora?: string; desc?: string; tipus?: string };
+const feeds: Record<string, Ev[]> = {}, down = new Set<string>(); let parks: string[] = [], reads = 0, during: (() => Promise<unknown>) | null = null;
+const rss = (l: Ev[]) => `<rss><channel>${l.map((e) => `<item><title><![CDATA[${e.title}]]></title><guid>${e.id ?? ''}</guid><tipus><![CDATA[${e.tipus ?? 'Infantils'}]]></tipus><link>https://example.org/x</link><description><![CDATA[${e.desc ?? ''}]]></description><datainici>${e.day ?? '05/01/2027'}</datainici><datafi></datafi><hora>${e.hora ?? '11:00'}</hora><lloc><![CDATA[Teatre de la Unió]]></lloc><x>2,0803</x><y>41,4717</y></item>`).join('')}</channel></rss>`;
+const srv = http.createServer(async (q, r) => {
+  const p = q.url!.split('?')[0]; if (p === '/robots.txt') return r.end(''); if (down.has(p)) { r.statusCode = 404; return r.end(); }
+  if (p.startsWith('/osm')) { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify({ elements: parks.map((name, n) => ({ type: 'node', id: 100 + parks.indexOf(name), lat: 41.47 + n / 100, lon: 2.08, tags: { tourism: 'museum', name } })) })); }
+  if (p.startsWith('/web')) { r.setHeader('content-type', 'text/html'); return r.end(`<p>Contes ${reads++}. Dimarts 5 de gener de 2027 a les 11:00, Teatre de la Unió.</p>`); }
+  if (during) { const f = during; during = null; await f(); }
+  r.setHeader('content-type', 'text/xml'); r.end(rss(feeds[p] ?? []));
+});
+await new Promise<void>((ok) => srv.listen(0, ok));
+const at = `http://localhost:${(srv.address() as AddressInfo).port}`;
+/** a, b: the feed at two addresses. web: a page. osm, osm2: OpenStreetMap at two addresses. "-x": in the file, switched off. */
+const src = (...l: string[]) => writeFileSync(process.env.KIDDU_SOURCES_PATH!, JSON.stringify({ areas: { 'sant-cugat': l.map((y) => { const x = y.replace('-', ''); return { id: x.replace(/2$/, ''), type: x.startsWith('web') ? 'web' : x.startsWith('osm') ? 'overpass' : 'rss', url: `${at}/${x}`, enabled: y === x, ...(x.startsWith('osm') && { refresh_days: 7 }), ...(x === 'b' && { types_with: ['Infantils'], titles_with: ['famili', 'reis'] }) }; }) } }));
+const { runPipeline } = await import('../../../pipeline/run'); const G = await import('../../../lib/gathering'); const { store } = await import('../../../lib/store');
+type D = Awaited<ReturnType<typeof G.listDrafts>>[number];
+/** The night job: two calls, as netlify/functions/gather.mjs does. */
+const night = async (day: string) => { const out = []; for (const t of ['rss', 'overpass']) out.push(await runPipeline({ area: 'sant-cugat', ai: false, tidy: true, types: [t], now: `${day}T04:23` })); return out; };
+/** The button "Read the sources now" on the dashboard: one call for everything. */
+const button = (day: string) => runPipeline({ area: 'sant-cugat', ai: false, tidy: true, now: `${day}T09:00` });
+const byHand = (day: string, start = '2027-01-05T11:00', more = {}) => runPipeline({ area: 'sant-cugat', only: 'web', now: `${day}T10:00`, extractor: { extract: async () => ({ ok: true, usage: { input: 0, output: 0 }, data: { items: [{ kind: 'event', title: 'Contes', summary: 'De la web', language: 'ca', themes: ['fun'], ageMin: null, ageMax: null, price: null, isFree: null, indoor: true, start, end: null, placeName: 'Teatre de la Unió', address: null, town: null, bookingUrl: null, evidence: { title: 'Contes', date: '5 de gener de 2027 a les 11:00', price: null, age: null, place: 'Teatre de la Unió' }, ...more }] } }) } as never });
+const filler: Ev[] = [1, 2, 3].map((n) => ({ title: `Altre ${n}`, id: `f${n}`, day: '20/02/2027' }));
+const fresh = async (on: boolean, first: Partial<Ev> = {}, ...s: string[]) => { for (const k of await store().list('')) await store().del(k); down.clear(); auto(on); src(...(s.length ? s : ['a'])); feeds['/a'] = [{ title: 'Contes', id: '1', ...first }, ...filler]; feeds['/b'] = []; parks = []; await night('2026-12-28'); };
+const copy = () => { feeds['/b'] = feeds['/a'].map((x) => ({ ...x })); }, drop = (f: string) => { feeds[f] = feeds[f].filter((x) => x.id !== '1'); };
+const one = async (t = 'Contes') => (await G.listDrafts()).find((d) => Object.values(d.item.title)[0]!.includes(t))!;
+const see = async (t = 'Contes') => ({ public: (await G.listItems()).filter((i) => Object.values(i.title)[0]!.includes(t)).map((i) => `${Object.values(i.title)[0]} ${i.start ?? ''} (${i.origin})`), drafts: (await G.listDrafts()).filter((d) => Object.values(d.item.title)[0]!.includes(t)).map((d) => ({ status: d.status, unread: d.unread, issues: d.issues, sources: d.sources.map((x) => x.url.replace(at, '')) })) });
+const say = (n: string, x: unknown) => console.log(`\n${n}\n  `, JSON.stringify(x));
+const press = async (d: D, day: string, change: Record<string, unknown> = {}) => { const read = JSON.stringify(d); Object.assign(d.item, change); d.edited = true; d.confirmed = d.cancelledBy?.length ? true : undefined; await G.publishDraft(d, 'editor', `${day}T09:00`, read); };
+const count = async () => ({ public: (await G.listItems()).length, waiting: (await G.listDrafts('pending')).length, reasons: [...new Set((await G.listDrafts('pending')).map((d) => d.issues.join(' + ') || '(none)'))] });
+
+// V1 OpenStreetMap switched off for more than a week and on again; read by the button or by the night job.
+for (const how of ['button', 'night'] as const) { await fresh(true, {}, 'a', 'osm'); parks = ['Museu U', 'Museu Dos', 'Museu Tres']; src('a', 'osm2', 'osm'); src('a', 'osm'); for (const k of await store().list('page:')) await store().del(k); await night('2026-12-28'); const first = await see('Museu'); src('a', '-osm'); await night('2026-12-29'); src('a', 'osm'); const r = how === 'button' ? await button('2027-01-08') : (await night('2027-01-08'))[1]; const then = await count(); await night('2027-01-09'); const day2 = await count(); await night('2027-01-14'); const day7 = await count(); await night('2027-01-16'); say(`V1 OpenStreetMap off for 10 days, on again, read by the ${how}:`, { before: first.public.length, status: r.sources.map((x) => x.status), then, day2, day7, day9: await count() }); }
+// V2 a place missing from OpenStreetMap once, then OpenStreetMap at another address, then listed again.
+for (const move of [false, true]) { await fresh(true, {}, 'a', 'osm'); for (const k of await store().list('page:')) await store().del(k); parks = ['Museu U', 'Museu Dos', 'Museu Tres']; await night('2026-12-28'); parks = ['Museu U', 'Museu Dos']; await night('2027-01-04'); const gone = await see('Tres'); src('a', move ? 'osm2' : 'osm'); await night('2027-01-05'); const mid = await see('Tres'); parks = ['Museu U', 'Museu Dos', 'Museu Tres']; await night('2027-01-12'); const back = await see('Tres'); await night('2027-01-13'); const next = await see('Tres'); await night('2027-01-20'); await night('2027-01-21'); say(`V2 place gone once, OpenStreetMap at a new address: ${move}:`, { gone, mid, back, next, weekLater: await see('Tres') }); }
+// V3 the web page's block is deleted from the file (or gets another address) after an editor decided on events both list.
+for (const last of ['web', '-web', 'web2', '']) { await fresh(true, {}, 'a', 'web'); await byHand('2026-12-28'); await press(await one(), '2026-12-28'); src(...['a', last].filter(Boolean)); await night('2026-12-29'); say(`V3 decided on an event of the feed and the web page; the web block becomes "${last || 'deleted'}":`, await see()); }
+// V4 a new address that never answers; the town hall cancels meanwhile.
+for (const how of ['same address fails', 'new address fails']) { await fresh(true); await press(await one('Altre 1'), '2026-12-28'); copy(); if (how.startsWith('new')) { src('b'); down.add('/b'); } else down.add('/a'); feeds['/a'][0].title = 'CANCEL·LAT Contes'; const r = await night('2026-12-29'), d1 = await see(); for (const d of ['2026-12-31', '2027-01-04', '2027-01-05']) await night(d); say(`V4 ${how}; cancelled meanwhile:`, { dashboard: r[0].sources.map((x) => [x.status, x.error]), firstMorning: d1, morningOfTheEvent: await see() }); }
+// V5 not at the new address on the first morning, listed the day after.
+for (const decided of [false, true]) { await fresh(true); if (decided) await press(await one(), '2026-12-28'); copy(); drop('/b'); src('b'); await night('2026-12-29'); const a = await see(); copy(); await night('2026-12-30'); say(`V5 a day late at the new address; decided: ${decided}:`, { a, after: await see() }); }
+// V6 an editor publishes while the job reads the new address for the first time.
+await fresh(false); copy(); src('b'); { const d = await one(); during = () => press(d, '2026-12-29'); } await night('2026-12-29'); const v6 = await see(); await night('2026-12-30'); say('V6 published by an editor during the first run at the new address:', { v6, next: await see() });
+// V7 the town hall renames or empties the category of everything at once.
+for (const decided of [false, true]) { await fresh(true, {}, 'b'); feeds['/b'] = Array.from({ length: 12 }, (_, n) => ({ title: `Taller ${n}`, id: `${n}`, day: '20/02/2027' })); await night('2026-12-28'); if (decided) for (const d of await G.listDrafts()) if (d.status === 'published') await press(d, '2026-12-28'); const b = await count(); for (const e of feeds['/b']) e.tipus = ''; const r = await night('2026-12-29'); const c = await count(); for (const e of feeds['/b']) e.tipus = 'Infantils'; await night('2026-12-30'); say(`V7 the category is empty for one morning; decided: ${decided}:`, { b, dashboard: r[0].sources[0].error ?? r[0].sources[0].status, c, dayAfter: await count() }); }
+// V8 what a web page changes in an event the feed knows, state by state.
+for (const state of ['auto', 'editor', 'waiting', 'cancelled', 'refused', 'dropped', 'dropped and published by an editor', 'off']) {
+  await fresh(state !== 'waiting', state === 'waiting' ? { desc: 'Avís: es trasllada' } : {}, 'a', 'web');
+  if (state === 'editor') await press(await one(), '2026-12-28'); if (state === 'refused') await G.rejectDraft(await one(), 'no', '2026-12-28T09:00');
+  if (state === 'cancelled') { feeds['/a'][0].title = 'CANCEL·LAT Contes'; await night('2026-12-29'); } if (state.startsWith('dropped')) { drop('/a'); await night('2026-12-29'); } if (state.includes('and published')) await press(await one(), '2026-12-29'); if (state === 'off') { src('-a', 'web'); await night('2026-12-29'); }
+  const flat = async () => { const d = await one(), { sources: _, updatedAt: _u, runId: _r, ...rest } = d; const i = (await G.listItems()).find((x) => x.id === `s-${d.id}`); return { ...rest, public: i && { ...i, sources: undefined } } as Record<string, unknown>; };
+  const w = await flat(); await byHand('2026-12-30', undefined, { price: 3, ageMin: 9, ageMax: 12 }); await byHand('2026-12-31', undefined, { price: 4 }); const n = await flat();
+  say(`V8 web page by hand, twice; the event is ${state}:`, { changed: Object.fromEntries([...new Set([...Object.keys(w), ...Object.keys(n)])].filter((k) => JSON.stringify(w[k]) !== JSON.stringify(n[k])).map((k) => [k, [w[k], n[k]]])), drafts: (await see()).drafts.length }); }
+// V9 only on a web page, published by an editor; then the feed has it cancelled, or at another time.
+for (const how of ['cancelled', 'at 17:00', 'the same']) { await fresh(true, { title: 'Un altre' }, 'a', 'web'); await byHand('2026-12-28'); const q = await see(); await press(await one(), '2026-12-28'); feeds['/a'].push({ title: how === 'cancelled' ? 'CANCEL·LAT Contes' : 'Contes', id: '9', hora: how === 'at 17:00' ? '17:00' : '11:00' }); await night('2026-12-29'); say(`V9 web page first, published by an editor, then the feed lists it ${how}:`, { q: q.drafts[0].issues, after: await see() }); }
+// V10 left the filter, confirmed although cancelled, taken back.
+await fresh(true, {}, 'b'); copy(); await night('2026-12-28'); await press(await one(), '2026-12-28'); feeds['/b'][0].tipus = 'Conferències'; await night('2026-12-29'); const v10 = [await see()]; await press(await one(), '2026-12-29'); await night('2026-12-30'); v10.push(await see()); feeds['/b'][0].hora = '17:00'; await night('2026-12-31'); v10.push(await see()); say('V10 left the category; answered; then moved to 17:00:', v10);
+// V11 documents of families before and after: runs, addresses, no feed, eleven months.
+{ const kinds = ['party:x', 'partyans:x:1', 'partyq:x', 'partyimg:x', 'plan:x', 'group:x', 'profile:x', 'rsvp:x:1', 'secret:guest']; await fresh(true, {}, 'a', 'web', 'osm'); for (const k of kinds) await store().set(k, { keep: k }); src('b', 'web', 'osm2'); await night('2026-12-29'); await byHand('2026-12-29'); src('-b', 'web'); await night('2026-12-30'); src('a'); await button('2026-12-31'); src(); await night('2027-12-01'); const left = (await store().list('')).filter((k) => !/^(draft|run|page|catalogue):/.test(k)); say('V11 documents of families unchanged:', left.length === kinds.length && (await Promise.all(left.map(async (k) => JSON.stringify(await store().get(k)) === JSON.stringify({ keep: k })))).every(Boolean)); }
+// V12 today's config, then the proposed feed and publishing by itself, then back.
+await fresh(false); await press(await one('Altre 1'), '2026-12-28'); const v12 = [await count()]; copy(); auto(true); src('b'); await night('2026-12-29'); v12.push(await count()); auto(false); src('a'); await night('2026-12-30'); v12.push(await count()); feeds['/a'][0].title = 'CANCEL·LAT Contes'; await night('2026-12-31'); v12.push(await count()); say("V12 today's config, the proposed one, back to today's, then one is cancelled:", v12);
+// V13 an event that only a web page has, in a town whose feed is on, switched off, or not in the file at all.
+for (const l of [['a', 'web'], ['-a', 'web'], ['web']]) { await fresh(true, { title: 'Un altre' }, ...l); await byHand('2026-12-28'); await byHand('2026-12-29'); await night('2026-12-30'); say(`V13 only on a web page; the file has ${l.join(' and ')}:`, await see()); }
+// V13b moved by the feed; the web page still has the old time: what does the editor read?
+await fresh(true, {}, 'a', 'web'); feeds['/a'][0].hora = '17:00'; await night('2026-12-29'); await byHand('2026-12-29'); say('V13b the feed moved it to 17:00, the web page says 11:00:', await see());
+// V14 two towns, each with a feed; the feed of the second one gets a new address. (Today the file has one town.)
+{ const two = (r: string) => { const f = (x: string) => ({ id: x, type: 'rss', url: `${at}/${x}`, enabled: true }); writeFileSync(process.env.KIDDU_SOURCES_PATH!, JSON.stringify({ areas: { 'sant-cugat': [f('a')], rubi: [f(r)] } })); };
+  await fresh(true, {}, 'r1'); feeds['/r1'] = [{ title: 'Fira de Rubí', id: '77' }]; await night('2026-12-28'); two('r1'); await night('2026-12-29'); const same = await see('Fira'); two('r2'); await night('2026-12-30'); say("V14 the second town's feed gets a new address:", { same, after: await see('Fira') }); }
+srv.close();
