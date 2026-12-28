@@ -252,6 +252,23 @@ see a test fail. The random days now also read a web page by hand that may be be
 Gate: 334 unit tests, 155 browser tests. Random days with seeds 1, 13 and 4242: 3,160 days, no broken rule. The real agenda gives the same as before.
 Not deployed: needs a fresh review.
 
+## Round 14: deaa67f safe with today's settings, one MAJOR open, not deployed
+28 Dec 2026, `ff30a70..deaa67f`: 0 BLOCKER, 1 MAJOR, 7 MINOR; gate green. The five findings of round 13 are closed. The live version ff30a70 is safe to keep.
+Reproduced here on both versions with the reviewer's probe. Six of the eight were introduced by deaa67f. No fix started; Assel decides.
+| Finding | Needs | ff30a70, the live version |
+|---|---|---|
+| M1 A new feed address that cannot be read: events stay public, nobody is asked | another address, with a mistake in it | asks the first morning |
+| m1 OpenStreetMap off and on again: places missing up to a week | switched off for days | fine |
+| m2 A place that was missing once is taken for an event of the town hall | another OpenStreetMap address | fine |
+| m3 Deleting a web page's block asks again about decided events | a web page source | fine |
+| m4 The category is empty for one morning: every event goes off, nothing on the dashboard | the proposed settings | the same, but not for events an editor decided on |
+| m5 Listed a day late at the new address: waits without a reason | another address | gives a reason |
+| m6 The editor is not told that the feed has another time | a web page source | the same |
+| m7 Published while the job first reads a new address: the decision is lost | another address, the same seconds | the same |
+
+Cause of M1, m1, m2 and m3: deaa67f guesses from the stored facts which source is the feed. Proposed: store the kind of source, and keep "its source is no longer read"
+until the new address has answered once. The live version with the proposed settings on the agenda of 28 Dec: 70 public, 3 without a location, as before.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
