@@ -3,7 +3,7 @@ import { store } from './store';
 import { siteConfig } from './config';
 import { newToken } from './social';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { applyAnswer, detailChanges, MAX_GUESTS, MAX_QUESTIONS, MAX_UPDATES, mergeAnswer, partyExpired, type Answer, type Guest, type Merged, type Party, type Question } from './party-logic';
+import { applyAnswer, detailChanges, MAX_GUESTS, MAX_QUESTIONS, MAX_UPDATES, mergeAnswer, partyExpired, type Answer, type Guest, type Merged, type Sent, type Party, type Question } from './party-logic';
 
 // The party document holds what the host writes; each family's answer is its own document,
 // so two parents answering at the same moment never overwrite each other.
@@ -181,15 +181,15 @@ async function writeAnswer(p: Party, guestId: string | null, newChild: string | 
 /** Records an answer that replaces the earlier one completely. */
 export const answer = (p: Party, guestId: string | null, newChild: string | null, a: Answer, now: string) => writeAnswer(p, guestId, newChild, now, () => a);
 
-/** An answer sent from a phone: earlier notes are kept (see mergeAnswer). `own`: is this the phone that answered last? */
-export async function answerFrom(p: Party, guestId: string | null, newChild: string | null, a: Answer, now: string, own: (g: Guest) => boolean, clearNote: boolean): Promise<{ guest: Guest; note: Merged['note'] } | 'full' | null> {
-  let result: Merged | 'full' | null = null;
+/** An answer sent from a phone, joined with what is stored at that moment (see mergeAnswer for the rules). */
+export async function answerFrom(p: Party, guestId: string | null, newChild: string | null, a: Answer, now: string, sent: (stored: Guest | undefined) => Sent): Promise<{ guest: Guest; note: Merged['note'] } | 'many' | null> {
+  let result: Merged | 'many' | null = null;
   const guest = await writeAnswer(p, guestId, newChild, now, (cur) => {
-    result = mergeAnswer(a, cur, !!cur && own(cur), clearNote);
-    return result === 'full' ? null : result.value;
+    result = mergeAnswer(a, cur, sent(cur), siteConfig().parties?.max_notes_per_child ?? 100);
+    return result === 'many' ? null : result.value;
   });
-  const r = result as Merged | 'full' | null;
-  if (r === 'full') return 'full';
+  const r = result as Merged | 'many' | null;
+  if (r === 'many') return 'many';
   return guest && r ? { guest, note: r.note } : null;
 }
 

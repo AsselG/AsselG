@@ -8,7 +8,9 @@ export interface SiteConfig {
   themes: string[];
   freshness: { warn_after_days: number; hide_after_days: number };
   plans: { delete_days_after_plan: number; max_rsvps_per_plan: number };
-  parties?: { delete_days_after_party: number; max_new_per_day?: number; max_image_kb?: number };
+  parties?: { delete_days_after_party: number; max_new_per_day?: number; max_image_kb?: number; max_notes_per_child?: number };
+  /** The daily deletion stops after this many seconds and goes on from there. */
+  cleanup?: { seconds_per_run?: number };
   /** Who answers privacy questions, shown on /privacy (e.g. an email address made for it). Optional until the owner sets it. */
   privacy?: { contact?: string };
   feedback: { hide_after_reports: number };

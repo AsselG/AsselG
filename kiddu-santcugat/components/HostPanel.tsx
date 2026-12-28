@@ -2,7 +2,7 @@ import { ExternalLink, Mail, MessageCircle } from 'lucide-react';
 import { t } from '@/lib/i18n';
 import type { Lang } from '@/lib/types';
 import { longDate } from '@/lib/format';
-import { counts, foodTotals, partyTitle, type Party, type Question } from '@/lib/party-logic';
+import { counts, foodTotals, NOTES_LEFT_OUT, partyTitle, type Party, type Question } from '@/lib/party-logic';
 import PartyFields from './PartyFields';
 import ShareButtons from './ShareButtons';
 import ImagePicker from './ImagePicker';
@@ -60,7 +60,7 @@ export default function HostPanel({ p, lang, questions, origin, guestLang, days,
             {p.guests.map((g) => (
               <tr key={g.id} data-testid="host-guest" data-child={g.child}>
                 <td><strong>{g.child}</strong>{g.addedByGuest && <span className="note" style={{ display: 'block', margin: 0 }}>{t(lang, 'hostAddedByParent')}</span>}{g.parent && <span className="note" style={{ display: 'block', margin: 0 }}>{t(lang, 'hostAnsweredBy', { name: g.parent })}</span>}
-                  {g.note && <span className="host-note" data-testid="host-note">{g.note}</span>}</td>
+                  {g.note && <span className="host-note" data-testid="host-note">{g.note}</span>}{g.note?.includes(NOTES_LEFT_OUT) && <span className="note" style={{ display: 'block', margin: 0 }}>{t(lang, 'hostNotesLeftOut', { mark: NOTES_LEFT_OUT })}</span>}</td>
                 <td>{status[g.status]}</td>
                 {p.menu.length > 0 && <td>{g.food ?? ''}</td>}
                 <td>{g.siblings.map((s) => (s.food ? `${s.name} (${s.food})` : s.name)).join(', ')}</td>

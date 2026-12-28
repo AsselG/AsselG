@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
   return { title, description, robots, openGraph: { title, description, images }, twitter: { card: images ? 'summary_large_image' : 'summary', title, description, images } };
 }
 
-const ERRORS = { food: 'partyErrFood', child: 'partyErrChild', sibling: 'partyErrSibling', status: 'partyErrStatus', note: 'partyErrNote' } as const;
+const ERRORS = { food: 'partyErrFood', child: 'partyErrChild', sibling: 'partyErrSibling', status: 'partyErrStatus', name: 'partyErrName', many: 'partyErrMany' } as const;
 type Problem = keyof typeof ERRORS;
 
 export default async function PartyPage({ params, searchParams }: { params: Promise<{ lang: string; id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
@@ -45,6 +45,9 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
   const chosenId = sp.g ?? claimed;
   const chosen = p.guests.find((g) => g.id === chosenId);
   const own = chosen && mine(chosen) ? chosen : undefined;
+  // The food and the brothers and sisters are in the public list below, so the form may show them to anyone.
+  const shown = chosen && chosen.status !== 'pending' ? chosen : undefined;
+  const justSent = Math.abs(Date.now() - Number(sp.t)) < 120_000;
   const err = sp.err && Object.hasOwn(ERRORS, sp.err) ? (sp.err as Problem) : undefined;
   const messages = Object.fromEntries(Object.entries(ERRORS).map(([k, v]) => [k, t(lang, v)])) as Record<Problem, string>;
   const c = counts(p);
@@ -53,7 +56,7 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
   const time = `${p.start.slice(11)}${p.end ? `–${p.end}` : ''}`;
   const status = { yes: t(lang, 'partyStatusYes'), no: t(lang, 'partyStatusNo'), pending: t(lang, 'partyStatusPending') };
   const days = siteConfig().parties?.delete_days_after_party ?? 14;
-  const siblings = Array.from({ length: MAX_SIBLINGS }, (_, i) => own?.siblings[i]);
+  const siblings = Array.from({ length: MAX_SIBLINGS }, (_, i) => shown?.siblings[i]);
   const manage = await canManage(p);
   const qa = publicQuestions(await questions(p.id));
   const changed = changedSince(p, p.guests.find((g) => g.id === claimed)?.answeredMs);
@@ -108,6 +111,10 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
           {(sp.note === 'removed' || sp.note === 'kept') && <strong data-testid="party-note-result"> {t(lang, sp.note === 'removed' ? 'partyNoteRemoved' : 'partyNoteStays')}</strong>}</p>
       )}
 
+      {sp.ok && !chosen && justSent && (
+        <p className="alert ok" role="status" data-testid="party-thanks"><CheckCircle2 className="i" size={17} aria-hidden />{t(lang, 'partyThanksPlain')}</p>
+      )}
+
       <section className="panel" id="reply" data-testid="party-form">
         <h2>{t(lang, 'partyReply')}</h2>
         <AnswerCheck formId="party-answer" initial={err} messages={messages} notSent={t(lang, 'partyNotSent')} />
@@ -127,18 +134,20 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
           </div>
           <fieldset className="checks party-status">
             <legend>{t(lang, 'partyComing')}</legend>
-            <label><input type="radio" name="status" value="yes" defaultChecked={own?.status === 'yes'} required />{t(lang, 'partyYes')}</label>
-            <label><input type="radio" name="status" value="no" defaultChecked={own?.status === 'no'} />{t(lang, 'partyNo')}</label>
+            <label><input type="radio" name="status" value="yes" defaultChecked={shown?.status === 'yes'} required />{t(lang, 'partyYes')}</label>
+            <label><input type="radio" name="status" value="no" defaultChecked={shown?.status === 'no'} />{t(lang, 'partyNo')}</label>
           </fieldset>
           {hasMenu && <div className="field party-food">
             <label htmlFor="pf"><Utensils className="i" size={15} aria-hidden /> {t(lang, 'partyFood')}</label>
-            <select id="pf" name="food" defaultValue={own?.food ?? ''} data-testid="party-food">
+            <select id="pf" name="food" defaultValue={shown?.food ?? ''} data-testid="party-food">
               <option value="">{t(lang, 'partyPickFood')}</option>
               {p.menu.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>}
-          <details className="party-more" open={!!own?.siblings.length}>
+          <details className="party-more" open={!!shown?.siblings.length}>
             <summary>{t(lang, 'partySiblings')}</summary>
+            {shown && <input type="hidden" name="seenFor" value={shown.id} />}
+            {shown?.siblings.map((s) => <input key={s.name} type="hidden" name="seenSib" value={s.name} />)}
             {siblings.map((s, i) => (
               <div className="row party-sibling" key={i}>
                 <input type="text" name="sibName" maxLength={30} defaultValue={s?.name ?? ''} aria-label={`${t(lang, 'partySiblingName')} ${i + 1}`} placeholder={t(lang, 'partySiblingName')} data-testid="party-sibling-name" />
@@ -153,7 +162,8 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
           </details>
           <div className="row party-pair">
             <div className="field"><label htmlFor="pa">{t(lang, 'partyAdults')}</label>
-              <input id="pa" name="adults" type="number" min={0} max={4} defaultValue={own?.adults ?? 0} inputMode="numeric" /></div>
+              <input id="pa" name="adults" type="number" min={0} max={4} defaultValue={own ? own.adults : shown ? '' : 0} inputMode="numeric" />
+              {shown && !own && <span className="help" data-testid="party-adults-keep">{t(lang, 'partyAdultsKeep')}</span>}</div>
             <div className="field"><label htmlFor="pp">{t(lang, 'partyParent')}</label>
               <input id="pp" name="parent" type="text" maxLength={30} autoComplete="given-name" /></div>
           </div>

@@ -1,4 +1,5 @@
 import 'server-only';
+import { siteConfig } from './config';
 import { store } from './store';
 import { partyExists, purgePartyIfExpired } from './party';
 import { planExists, purgePlanIfExpired } from './social';
@@ -12,7 +13,7 @@ type Count = 'parties' | 'plans' | 'orphans' | 'counters';
  * A run stops after `budgetMs`, before Netlify would cut it off, remembers where it was (`stopped`), and the next
  * call goes on from there, so the end of the list is always reached.
  */
-export async function purgeExpired(now: string, budgetMs = 7000): Promise<Record<Count, number> & { stopped?: true }> {
+export async function purgeExpired(now: string, budgetMs = (siteConfig().cleanup?.seconds_per_run ?? 7) * 1000): Promise<Record<Count, number> & { stopped?: true }> {
   const kv = store();
   const until = Date.now() + budgetMs;
   const r = { parties: 0, plans: 0, orphans: 0, counters: 0 };

@@ -25,9 +25,9 @@ function phone() {
   return {
     get cookie() { return cookie; },
     set cookie(v: string) { cookie = v; },
-    async send(f: Record<string, string>) {
+    async send(f: Record<string, string | string[]>) {
       const body = new FormData();
-      for (const [k, v] of Object.entries({ lang: 'en', guest: gid, status: 'yes', food: 'Pizza', ...f })) body.set(k, v);
+      for (const [k, v] of Object.entries({ lang: 'en', guest: gid, status: 'yes', food: 'Pizza', ...f })) for (const x of [v].flat()) body.append(k, x);
       const res = await POST(new NextRequest(`http://localhost/api/party/${id}/answer`, { method: 'POST', body, headers: cookie ? { cookie } : {} }), { params: Promise.resolve({ id }) });
       const c = res.cookies.get(`kiddu_party_${id}`);
       if (c) cookie = `${c.name}=${c.value}`;
@@ -53,12 +53,22 @@ describe('what a family wrote is not lost', () => {
     await mum.send({ note: 'Severe nut allergy' });
     expect((await pau()).note).toBe('Severe nut allergy');
   });
-  it('a note that no longer fits is refused out loud, never cut', async () => {
-    for (const c of 'abcd') await phone().send({ note: c.repeat(300) });
-    const before = await pau();
-    expect(before.note).toBe([...'abcd'].map((c) => c.repeat(300)).join(' · '));
-    expect(await phone().send({ note: 'Severe nut allergy', status: 'no' })).toContain('err=note');
-    expect(await pau()).toEqual(before);
+  it('every note is accepted, however many came before, and the first and last are always there', async () => {
+    await phone().send({ note: 'Severe nut allergy' });
+    for (let i = 0; i < 120; i++) expect(await phone().send({ note: `${i} ${'x'.repeat(290)}` })).toContain('ok=yes');
+    await phone().send({ note: 'Also celiac' });
+    const note = (await pau()).note!;
+    expect(note.startsWith('Severe nut allergy · ')).toBe(true);
+    expect(note.endsWith(' · Also celiac')).toBe(true);
+    expect(note, 'the host is told that some in the middle were left out').toContain(' · […] · ');
+    expect(note.length).toBeLessThan(100 * 303);
+  });
+  it('an earlier note written again to correct someone is added again', async () => {
+    const mum = phone(), dad = phone();
+    await mum.send({ note: 'Nut allergy' });
+    await dad.send({ note: 'No allergies' });
+    await mum.send({ note: 'Nut allergy' });
+    expect((await pau()).note).toBe('Nut allergy · No allergies · Nut allergy');
   });
   it('only the phone that answered last can remove earlier notes, and is told what happened', async () => {
     const mum = phone(), dad = phone();
@@ -83,7 +93,76 @@ describe('what a family wrote is not lost', () => {
   });
 });
 
+/** Review 2026-12-28 round 4, B1: "does not fit" told strangers that a note exists, how long it is and when a guess was right. */
+it('the reply never depends on a private note: same messages, same replies, with or without one', async () => {
+  const run = async (hidden?: string) => {
+    const made = await createHostedParty({ honoree: 'Laia', start: '2099-01-15T17:30', venue: 'Park', menu: ['Pizza'] }, ['Pau'], NOW);
+    id = made!.party.id; gid = made!.party.guests[0].id;
+    await phone().send({ parent: 'Marta', ...(hidden && { note: hidden }) });
+    const out: string[] = [], stranger = phone();
+    for (const c of 'abcdef') out.push(await phone().send({ note: c.repeat(300) }));
+    for (const guess of ['Celiac', 'Nut allergy', 'nut allergy', '']) out.push(await stranger.send({ note: guess }), await phone().send({ note: guess, clearNote: '1' }));
+    out.push(await stranger.send({ clearNote: '1' }));
+    return out.map((to) => to.replace(id, 'ID').replace(/&t=\d+/, ''));
+  };
+  const without = await run();
+  for (const hidden of ['Nut allergy', 'Celiac', 'z'.repeat(300)]) expect(await run(hidden)).toEqual(without);
+});
+
+/** Review 2026-12-28 round 4, M1: a form may only erase what it showed. */
+describe('brothers, sisters and adults', () => {
+  const ona = { sibName: ['Ona', '', ''], sibFood: ['Pizza', '', ''] }, blank = { sibName: ['', '', ''], sibFood: ['', '', ''], adults: '' };
+  const sibs = async () => (await pau()).siblings.map((s) => s.name);
+  it('stay when a form that did not show them is sent', async () => {
+    await phone().send({ ...ona, adults: '2' });
+    await phone().send(blank);
+    expect(await sibs()).toEqual(['Ona']);
+    expect((await pau()).adults).toBe(2);
+    await phone().send({ ...blank, sibName: ['Biel', '', ''], sibFood: ['Pizza', '', ''] });
+    expect((await sibs()).sort()).toEqual(['Biel', 'Ona']);
+  });
+  it('go when the form showed them and the family took them out', async () => {
+    await phone().send({ ...ona, adults: '2' });
+    await phone().send({ ...blank, seenFor: gid, seenSib: ['Ona'], adults: '0' });
+    expect(await sibs()).toEqual([]);
+    expect((await pau()).adults).toBe(0);
+  });
+  it('of another child stay when the family switched the form to that child', async () => {
+    await phone().send(ona);
+    await phone().send({ ...blank, seenFor: 'gOther01', seenSib: ['Ona'] });
+    expect(await sibs()).toEqual(['Ona']);
+  });
+  it('one added on another phone meanwhile is not lost', async () => {
+    await phone().send(ona);
+    await phone().send({ sibName: ['Ona', 'Biel', ''], sibFood: ['Pizza', 'Pizza', ''], seenFor: gid, seenSib: ['Ona'] }); // while mum has the page open
+    await phone().send({ ...ona, seenFor: gid, seenSib: ['Ona'] });
+    expect((await sibs()).sort()).toEqual(['Biel', 'Ona']);
+  });
+  it('when together they are too many, the family is asked instead of losing one', async () => {
+    await phone().send({ sibName: ['Ona', 'Biel', ''], sibFood: ['Pizza', 'Pizza', ''] });
+    const to = await phone().send({ sibName: ['Nil', 'Jan', ''], sibFood: ['Pizza', 'Pizza', ''] });
+    expect(to).toContain(`g=${gid}&err=many`);
+    expect(await sibs()).toEqual(['Ona', 'Biel']);
+    expect(await phone().send({ guest: 'new', newChild: 'pau', sibName: ['Nil', 'Jan', ''], sibFood: ['Pizza', 'Pizza', ''] })).toContain(`g=${gid}&err=many`);
+  });
+});
+
+it('a name with signs we do not accept is explained, not called missing', async () => {
+  expect(await phone().send({ guest: 'new', newChild: 'Biel P.' })).toContain('err=name');
+  expect(await phone().send({ sibName: ['Ona (2)'], sibFood: ['Pizza'] })).toContain('err=name');
+  expect(await phone().send({ guest: 'new', newChild: ' ' })).toContain('err=child');
+});
+
 describe('who answered', () => {
+  it('a double tap on Send keeps the name', async () => {
+    const mum = phone();
+    await mum.send({ parent: 'Marta' });
+    const before = mum.cookie;
+    await mum.send({ status: 'no' });
+    mum.cookie = before; // the second tap left before the first reply arrived
+    await mum.send({ status: 'no' });
+    expect((await pau()).parent).toBe('Marta');
+  });
   it("another phone's answer without a name is not shown as answered by the first parent", async () => {
     await phone().send({ parent: 'Marta' });
     await phone().send({ status: 'no' });

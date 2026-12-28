@@ -11,6 +11,7 @@ is Assel's decision. Where a row says "proposed", she hasn't decided it yet.
 | 1 | 2026-12-20 | session_01Q95RvPjFDCkkMusy3z7wNf | features 18–20 and fixes up to 0a2643f | branch `claude/independent-review-2026-12-20` | 1 BLOCKER, 11 others |
 | 2 | 2026-12-22 | session_01Q95RvQvZdpwnRP8pdr4rht | 0a2643f..d2e94aa, plus 908d978, c90df60, 764e011 | branch `claude/independent-review-2026-12-22` | 908d978 safe; MAJORs open (see below) |
 | 3 | 2026-12-28 | session_01Q95RvS5rFpz4Ej27KMvQfR | 0a2643f..0d72b38 | branch `claude/independent-review-2026-12-28` (e2848a8) | FIX BEFORE REMINDING FAMILIES: 0 BLOCKER, 1 MAJOR, 7 MINOR |
+| 4 | 2026-12-28 | session_01Q95RvTYh4ysL6u6yQsop7k | 0d72b38..d4fc84d | branch `claude/independent-review-2026-12-28-round4` (7d796b2) | d4fc84d FIX BEFORE DEPLOY, live page FIX BEFORE NEXT SHARE: 1 BLOCKER, 1 MAJOR, 7 MINOR |
 
 ## Round 1: what happened to each finding
 | Finding | Outcome |
@@ -30,7 +31,7 @@ is Assel's decision. Where a row says "proposed", she hasn't decided it yet.
 | 12 Coverage gaps; two host phones overwrite each other | fixed 28 Dec |
 
 ## Round 2: what happened to each finding
-Assel asked on 28 Dec to fix all findings. "Fixed" below means built and tested; **not deployed** until round 4 clears it.
+Assel asked on 28 Dec to fix all findings. "Fixed" below means built and tested; **not deployed** until a round clears it.
 | Finding | Outcome |
 |---|---|
 | 1 Admin key could be guessed from a guest cookie | fixed: the site signs with its own random secret (`secret:guest`), never the admin key. The current key was tested without showing it: over 20 mixed characters, no plain words, so guessing is impractical. Changing it stays advisable because it was once in `?key=` addresses |
@@ -56,9 +57,25 @@ Assel asked on 28 Dec to fix all findings. "Fixed" below means built and tested;
 | m7 Test gaps | fixed: restart markers, clock cookie, pipeline clock, real answer route |
 | Help text on questions | fixed: says that everyone sees the question once it is answered |
 
+## Round 4: what happened to each finding
+Assel asked on 28 Dec to fix all of them. B1 was the third leak around the same notes, so the rule changed again. It now reads:
+**nothing the sender gets back depends on what is private, and a form may only erase what it showed.**
+| Finding | Outcome |
+|---|---|
+| B1 "Does not fit" told strangers that a note exists, its length, and when a guess was right (BLOCKER) | fixed: every note is accepted and the reply is the same with or without a stored one. After 100 notes for one child, some in the middle are left out and only the host is told |
+| M1 A form that did not show brothers, sisters and adults erased them (MAJOR) | fixed: the form shows brothers and sisters (they are public) and says which it showed. The ones it did not show stay. An empty number of adults keeps the earlier one |
+| m1 Double tap drops the parent's name | fixed: one tap goes through, and the server recognises the same answer sent again. The text about removing notes no longer claims to know why |
+| m2 No confirmation without cookies | fixed: a thank-you without the name, for two minutes |
+| m3 A repeated earlier note was dropped | fixed: only the same note twice in a row counts as a repeat |
+| m4 Names with dots or digits were refused only after sending | fixed: same rule in the browser, and a message that says which signs are allowed |
+| m5 Loosened assertion | fixed: the whole host row is compared again |
+| m6 Sideways photo on the phone not tested | fixed: browser test on the file the form sends |
+| m7 New limits not in config | read from config when the lines exist (see below) |
+
 ## Waiting for Assel
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
 - Round 1 #6: telling the host when another phone changed an answer needs a new stored field, so not before the freeze ends.
 - Round 1 #9: limits belong in `config/site.yaml`, which only Assel changes. Proposed lines under `parties:`, with today's values:
   `max_guests: 60`, `max_questions: 100`, `max_updates: 30`, `max_siblings: 3`, `max_adults: 4`, `note_length: 300`.
+  Already read from config when present: `max_notes_per_child: 100` under `parties:`, and a new group `cleanup:` with `seconds_per_run: 7`.
 

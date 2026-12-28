@@ -32,14 +32,15 @@ describe('the "this phone answered last" cookie', () => {
 });
 
 describe('mergeAnswer', () => {
-  const yes = { status: 'yes' as const }, earlier = { parent: 'Marta', note: 'No nuts' };
+  const yes = { status: 'yes' as const }, earlier = { id: 'g', child: 'Pau', status: 'yes' as const, siblings: [], adults: 0, parent: 'Marta', note: 'No nuts' };
+  const merge = (a: Parameters<typeof mergeAnswer>[0], e: Parameters<typeof mergeAnswer>[1], own: boolean, clearNote: boolean) => mergeAnswer(a, e, { own, clearNote, sameChild: false, seenSiblings: [] }, 100);
   it('adds notes and never replaces them', () => {
-    expect(mergeAnswer(yes, earlier, false, false)).toMatchObject({ value: { note: 'No nuts' } });
-    expect(mergeAnswer({ ...yes, note: 'Gluten free' }, earlier, true, false)).toMatchObject({ value: { note: 'No nuts · Gluten free' } });
-    expect(mergeAnswer(yes, undefined, false, false)).toMatchObject({ value: { note: undefined, parent: undefined }, note: null });
+    expect(merge(yes, earlier, false, false)).toMatchObject({ value: { note: 'No nuts' } });
+    expect(merge({ ...yes, note: 'Gluten free' }, earlier, true, false)).toMatchObject({ value: { note: 'No nuts · Gluten free' } });
+    expect(merge(yes, undefined, false, false)).toMatchObject({ value: { note: undefined, parent: undefined }, note: null });
   });
   it('removes them only for the phone that answered last', () => {
-    expect(mergeAnswer(yes, earlier, true, true)).toMatchObject({ value: { note: undefined, parent: 'Marta' }, note: 'removed' });
-    expect(mergeAnswer(yes, earlier, false, true)).toMatchObject({ value: { note: 'No nuts', parent: undefined }, note: 'kept' });
+    expect(merge(yes, earlier, true, true)).toMatchObject({ value: { note: undefined, parent: 'Marta' }, note: 'removed' });
+    expect(merge(yes, earlier, false, true)).toMatchObject({ value: { note: 'No nuts', parent: undefined }, note: 'kept' });
   });
 });

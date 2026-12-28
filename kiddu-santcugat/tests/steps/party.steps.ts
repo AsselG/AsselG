@@ -231,9 +231,10 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
   for (const gid of ids) await send({ id: gid }); // every child, so the one with the note too
   await send({ id: leo });
   await send({ typed: 'leo' });
-  const after = await leoRow();
-  expect(after, 'after blank answers from other phones').toContain('Peanut allergy');
-  expect(after, 'someone else answered last: not shown as answered by Marta').not.toContain('Marta');
+  // Exactly the same row, note included, without the line that said who answered (now someone else did).
+  const withoutName = (row: string) => row.split('\n').filter((l) => !l.includes('Marta')).join('\n');
+  expect(withoutName(before)).not.toBe(before);
+  expect(await leoRow(), 'after blank answers from other phones').toBe(withoutName(before));
   // The other parent writes a note of their own: the host sees both (review 2026-12-28, M1).
   await send({ id: leo }, 'Jordi', 'Picked up at 19:30');
   expect(await leoRow()).toContain('Peanut allergy · Picked up at 19:30');
