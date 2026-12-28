@@ -8,13 +8,15 @@ import type { Item, Lang } from './types';
 /** What the AI found, after our own checks. Same shape as a public Item, but the location may still be unknown. */
 export type DraftItem = Omit<Item, 'lat' | 'lng'> & { lat: number | null; lng: number | null };
 /** `start` at 00:00: the source gave no time. No title: it says cancelled. */
-export type Says = { title?: string } & Partial<Pick<DraftItem, 'start' | 'end' | 'placeName' | 'address' | 'lat' | 'lng' | 'price' | 'ageMin' | 'ageMax'>>;
+export type Says = { title?: string } & Partial<Pick<DraftItem, 'start' | 'end' | 'placeName' | 'address' | 'town' | 'lat' | 'lng' | 'price' | 'ageMin' | 'ageMax'>>;
 export interface SourceRef {
   sourceId: string; url: string; excerpt: string; fetchedAt: string;
   /** Fingerprint of everything this source last said about the event (pipeline/feeds.ts factsOf). */
   facts?: string;
   /** The facts themselves, to show next to what an editor wrote. */
   says?: Says;
+  /** Questions its text raises. Kept per source: what one page announces, another page does not take back. */
+  asks?: string[];
   /** Until when it lasts, as this source last said; an editor may have corrected the item to something else. */
   until?: string;
 }
@@ -42,7 +44,7 @@ export interface Draft {
   read?: Record<string, string>;
   /** Second entries (by number) that say this event is cancelled, and what they said when the editor was asked. */
   second?: Record<string, string>;
-  /** Its source is switched off, so nobody would notice a cancellation: the editor was told. */
+  /** None of its sources is read any more, so nobody would notice a cancellation: the editor was told. */
   unread?: boolean;
 }
 
@@ -154,7 +156,7 @@ const when = (i: Says, mine?: Says) => {
 };
 /** Kilometres between two points, when both are known. */
 const apart = (a: Says, b?: Says) => (a.lat == null || a.lng == null || b?.lat == null || b.lng == null ? null : distanceKm(a.lat, a.lng, b.lat, b.lng));
-const SAME_POINT_KM = 0.15;
+export const SAME_POINT_KM = 0.15;
 const ages = (i: Says) => (i.ageMin == null && i.ageMax == null ? 'not given' : `${i.ageMin ?? 0} to ${i.ageMax ?? '…'}`);
 /** "Pl. Joan Borràs" is "Plaça de Joan Borràs" (data/places.json). */
 const samePlace = (a: string, b: string) => { const known = (x: string) => matchPlace(loadPlaces(), x)?.id; return norm(a) === norm(b) || (!!known(a) && known(a) === known(b)); };
@@ -170,10 +172,12 @@ const GROUPS: { key: string; label: string; show: (i: Says, mine?: Says) => stri
     } },
   { key: 'where', label: 'Where', show: (i, b) => `${i.placeName ?? 'no place given'}${i.lat == null ? ' (not on the map)' : (apart(i, b) ?? 0) < SAME_POINT_KM ? '' : `, ${apart(i, b)!.toFixed(1)} km from the draft's point (${i.lat.toFixed(4)}, ${i.lng!.toFixed(4)})`}`,
     same: (a, b) => samePlace(a.placeName ?? '', b.placeName ?? '') && (a.lat == null || a.lng == null || (apart(a, b) ?? Infinity) < SAME_POINT_KM),
-    take: (a) => ({ placeName: a.placeName, address: a.address, lat: a.lat ?? null, lng: a.lng ?? null }) },
+    take: (a) => ({ placeName: a.placeName, address: a.address, lat: a.lat ?? null, lng: a.lng ?? null, ...(a.town && { town: a.town }) }) },
   { key: 'price', label: 'Price', show: (i) => (i.price == null ? 'not given' : `€${i.price}`), same: (a, b) => a.price == null || a.price === b.price, take: (a) => ({ price: a.price }) },
   { key: 'age', label: 'Age', show: ages, same: (a, b) => (a.ageMin == null && a.ageMax == null) || (a.ageMin === b.ageMin && a.ageMax === b.ageMax), take: (a) => ({ ageMin: a.ageMin, ageMax: a.ageMax }) },
 ];
+/** Do two sources name the same day, time and place? One that leaves something out does not contradict the other. */
+export const agree = (a: Says, b: Says) => GROUPS.filter((g) => g.key === 'when' || g.key === 'where').every((g) => g.same(a, b) || g.same(b, a));
 export interface Difference { key: string; label: string; mine: string; theirs: { label: string; says: Says; map?: string }[] }
 /** Where the draft (as an editor left it) and its sources say something else now. An editor chooses before publishing. */
 export function differences(d: Draft): Difference[] {
@@ -210,19 +214,23 @@ export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: str
 /** Issues that ask the editor to look again; publishing answers them. */
 export const ASK = 'Check: ';
 
+export const SECOND = 'a second entry with the same title, day and place says "cancelled"';
+/** Off the site again: what its texts raise is an open question again, although an editor answered it before. */
+const reopen = (d: Draft) => { d.issues = [...new Set([...d.issues, ...d.sources.flatMap((x) => x.asks ?? []), ...(Object.keys(d.second ?? {}).length ? [ASK + SECOND] : [])])]; };
+
 /** The last day it takes place, for the editor or for any source: a refused event that moved to next week is not over. */
 export const lastDay = (d: Draft) => [d.item.end ?? d.item.start ?? '', ...d.sources.map((x) => x.until ?? '')].sort().pop()!.slice(0, 10);
 
 /** An editor takes an item off the public site; the draft goes back to the queue and stays there until an editor decides. */
 export async function unpublish(itemId: string, now: string) {
   const d = await getDraft(itemId.replace(/^s-/, ''));
-  if (d) { d.status = 'pending'; d.origin = undefined; d.held = true; d.confirmed = undefined; d.updatedAt = now; await saveDraft(d); }
+  if (d) { d.status = 'pending'; d.origin = undefined; d.held = true; d.confirmed = undefined; d.updatedAt = now; reopen(d); await saveDraft(d); }
   await deleteItem(itemId);
 }
 
 /** Never shown to families, also when it had already published itself. */
 export async function rejectDraft(d: Draft, reason: string, now: string) {
-  d.status = 'rejected'; d.rejectReason = reason; d.confirmed = undefined; d.updatedAt = now;
+  d.status = 'rejected'; d.rejectReason = reason; d.confirmed = undefined; d.updatedAt = now; reopen(d);
   await saveDraft(d);
   await deleteItem(itemIdOf(d.id));
 }

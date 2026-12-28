@@ -24,6 +24,8 @@ export function parseRss(xml: string): FeedItem[] {
 
 const isoDate = (d: string) => { const m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
 const times = (h: string) => [...h.matchAll(/\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b/g)].map((m) => `${m[1].padStart(2, '0')}:${m[2]}`);
+/** A point somewhere in Catalonia; anything else is a mistake. */
+export const nearHere = (lat: number | null, lng: number | null) => lat != null && lng != null && lat >= 40 && lat <= 43 && lng >= 0 && lng <= 4;
 const coord = (v: string) => { const n = Number(v.replace(',', '.')); return v.trim() && Number.isFinite(n) ? n : null; };
 
 /** Ages stated for the children taking part. "Menors de 12 anys han de venir acompanyats" is about supervision, so it is ignored. */
@@ -69,6 +71,7 @@ const HEADING = /(?<!\p{L})(?:avís|aviso)(?!\p{L})|(?<!\p{L})(?:avis|atenci[oó
 /** NFKC: the old single letter "\u0140" counts as "l·". */
 const plain = (text: string) => norm(text.normalize('NFKC'));
 export const MENTIONED = `${ASK}the text mentions a cancellation or a change`;
+export const WORDS = `${ASK}its title no longer passes the words this feed is filtered by; is it still for families?`;
 export const isCancelled = (title: string) => plain(title).search(CANCELLED) >= 0;
 /** The title an event had before it was cancelled, to find it again when the feed gives no number. */
 export const withoutCancelled = (title: string) => plain(title).replace(CANCELLED, ' ');
@@ -106,7 +109,7 @@ export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; de
   if (!ctx.keepPast && endDay < ctx.now.slice(0, 10)) return { item: null as never, evidence: { title, date: null, price: null, age: null, place: null }, issues: ['Already happened'], confidence: 0, rejectReason: 'past event' };
   const end = t2 ? `${endDay}T${t2}` : endDay !== day ? `${endDay}T23:59` : undefined;
   let lat = coord(f.y), lng = coord(f.x);
-  if (lat == null || lng == null || lat < 40 || lat > 43 || lng < 0 || lng > 4) { lat = null; lng = null; }
+  if (!nearHere(lat, lng)) { lat = null; lng = null; }
   const place = matchPlace(ctx.places, f.lloc);
   if (lat == null && place) { lat = place.lat; lng = place.lng; }
   if (lat == null) { issues.push('Location unknown: choose a place for the map'); confidence -= 0.25; }

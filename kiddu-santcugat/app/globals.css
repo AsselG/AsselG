@@ -282,6 +282,7 @@ footer strong { color: var(--ink); font-weight: 600; }
 .review-grid .row .field { flex: 1 1 0; min-width: 0; }
 .review-grid .row .field input { min-width: 0; }
 .source-text { white-space: pre-wrap; font-size: 13.5px; line-height: 1.55; background: var(--source-bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; max-height: 520px; overflow: auto; margin-top: 6px; }
+@media (max-width: 520px) { .review-grid .row.whole { display: grid; grid-template-columns: 1fr; } } /* a cut-off time would be decided on unseen */
 .source-text mark { background: var(--mark); color: var(--ink); padding: 0 2px; border-radius: 3px; }
 textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--input-bg); color: var(--ink); }
 

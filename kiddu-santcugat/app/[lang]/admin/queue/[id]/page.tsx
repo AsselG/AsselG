@@ -54,14 +54,17 @@ export default async function Review({ params, searchParams }: { params: Promise
       <AdminNav lang={lang} active="queue" pending={pending.length} />
       {sp.error === 'both' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you typed something new and also chose the source&apos;s version. Do one of both: to publish what you type, choose &quot;The draft&quot;.</p>}
       {sp.error === 'place' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you chose another place in the list and also typed a place, address or coordinates. Do one of both.</p>}
-      {sp.error === 'point' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: the place is new, but the point on the map is still the old one, and families follow the map. Choose a known place, type the new coordinates, or tick that the point is right.</p>}
+      {sp.error === 'point' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you changed only a part of the place, and families read the name and follow the map. Choose a known place, change name, address and coordinates together, or tick that they belong together.</p>}
+      {sp.error === 'value' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: something you typed cannot be used. The title cannot be empty, ages go from 0 to 99 (low to high), the price from 0 to 500, the point must be in Catalonia (latitude about 41, longitude about 2), and a booking link starts with https://.</p>}
+      {sp.error === 'end' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you changed the day it starts, but &quot;Ends&quot; is still the old one. Change it too, or leave it empty.</p>}
       {sp.error === 'date' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: an event needs a day on which it starts, and it cannot end before it starts.</p>}
       {sp.error === 'location' && <p className="alert danger" role="alert" data-testid="admin-error">{keeps}This draft needs a location for the map: choose a known place or enter coordinates.</p>}
       {sp.error === 'cancelled' && <p className="alert danger" role="alert" data-testid="admin-error">{keeps || 'Not published: '}Its source says this event is cancelled, or no longer lists it. If you checked with the organiser that it does take place, tick the box and publish.</p>}
-      {sp.error === 'changed' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: this event changed while your page was open. You were looking at: {sp.was || 'an older version'}. The source says now: {nowSays(d)}{d.cancelledBy?.length ? ' (cancelled)' : d.status === 'withdrawn' ? ' (taken off)' : ''}. Read the source text again and decide.</p>}
+      {sp.error === 'changed' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: this event changed while your page was open. You were looking at: {sp.was || 'an older version'}. {d.unread ? 'The source, no longer read, last said' : 'The source says now'}: {nowSays(d)}{d.cancelledBy?.length ? ' (cancelled)' : d.status === 'withdrawn' ? ' (taken off)' : ''}. Read the source text again and decide.</p>}
       {sp.error === 'choose' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved. Choose which version is right: the source&apos;s or yours.</p>}
       {(sp.error === 'live' || d.status === 'published') && <p className={sp.error === 'live' ? 'alert danger' : 'note'} data-testid="live-note">{sp.error === 'live' && 'Nothing was saved. '}Families see this event now. Changes count only when you press Publish.</p>}
       {sp.error === 'reason' && <p className="alert danger" role="alert" data-testid="admin-error">Write a reason to reject it.</p>}
+      {d.unread && <p className="alert danger" data-testid="unread">Its source is no longer read: Kiddu would not notice a change or a cancellation. Check with the organiser.</p>}
       <div className="page-head">
         <h1>{firstText(i.title)}</h1>
         <p><span data-testid="confidence" data-value={d.confidence}>{Math.round(d.confidence * 100)}% confidence</span> · {d.status} · model {d.model}</p>
@@ -80,14 +83,14 @@ export default async function Review({ params, searchParams }: { params: Promise
           <input type="hidden" name="seen" value={seenOf(d)} /><input type="hidden" name="seenAs" value={seenAs} />
           {differs.map((x) => (
             <fieldset key={x.key} className="checks stacked" data-testid="difference"><legend>{x.label}: the source and the draft differ. Which is right?</legend>
-              {x.theirs.map((o, n) => <Fragment key={o.label}><label><input type="radio" name={`use-${x.key}`} value={n} required />The source now: {o.label}</label>{o.map && <a className="link" href={o.map} target="_blank" rel="noopener noreferrer">See the source&apos;s point on a map ↗</a>}</Fragment>)}
+              {x.theirs.map((o, n) => <Fragment key={o.label}><label><input type="radio" name={`use-${x.key}`} value={n} required />{d.unread ? 'The source, no longer read, last said' : 'The source now'}: {o.label}</label>{o.map && <a className="link" href={o.map} target="_blank" rel="noopener noreferrer">See the source&apos;s point on a map ↗</a>}</Fragment>)}
               <label><input type="radio" name={`use-${x.key}`} value="mine" required />The draft, as in the fields below: {x.mine}</label>
             </fieldset>
           ))}
           {field('title', 'Title', firstText(i.title))}
           <div className="field"><label htmlFor="summary">Summary (AI, in its own words)</label><textarea id="summary" name="summary" rows={3} defaultValue={firstText(i.description)} /></div>
           <fieldset className="checks"><legend>Themes</legend>{themes.map((t) => <label key={t}><input type="checkbox" name="themes" value={t} defaultChecked={i.themes.includes(t as never)} />{t}</label>)}</fieldset>
-          <div className="row">{field('start', 'Starts', i.start, 'datetime-local')}{field('end', 'Ends', i.end, 'datetime-local')}</div>
+          <div className="row whole">{field('start', 'Starts', i.start, 'datetime-local')}{field('end', 'Ends', i.end, 'datetime-local')}</div>
           <div className="row">{field('ageMin', 'Age from', i.ageMin, 'number')}{field('ageMax', 'Age to', i.ageMax, 'number')}{field('price', 'Price (€, 0 = free)', i.price, 'number')}</div>
           <div className="field"><label htmlFor="indoor">Indoor or outdoor</label><select id="indoor" name="indoor" defaultValue={i.indoor ? 'yes' : 'no'}><option value="yes">Indoor</option><option value="no">Outdoor</option></select></div>
           <div className="field"><label htmlFor="knownPlace">Known place</label>
@@ -95,9 +98,9 @@ export default async function Review({ params, searchParams }: { params: Promise
               <option value="">Not in the list</option>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
-          <div className="row">{field('placeName', 'Place name', i.placeName)}{field('address', 'Address', i.address)}{field('town', 'Town', i.town)}</div>
+          <div className="row whole">{field('placeName', 'Place name', i.placeName)}{field('address', 'Address', i.address)}{field('town', 'Town', i.town)}</div>
           <div className="row">{field('lat', 'Latitude', i.lat, 'number')}{field('lng', 'Longitude', i.lng, 'number')}</div>
-          {i.lat != null && <label className="check-line"><input type="checkbox" name="pointOk" value="yes" /> I changed the name or address only: the point on the map is right.</label>}
+          {i.lat != null && <label className="check-line"><input type="checkbox" name="placeOk" value="yes" /> I changed only a part of the place. Name, address, town and point on the map belong together.</label>}
           {field('bookingUrl', 'Booking link', i.bookingUrl, 'url')}
           {(!!d.cancelledBy?.length || d.status === 'withdrawn') && <label className="check-line"><input type="checkbox" name="confirm" value="yes" /> Its source {d.cancelledBy?.length ? 'says cancelled' : 'no longer lists it'}. I checked with the organiser: it does take place.</label>}
           <div className="answers">

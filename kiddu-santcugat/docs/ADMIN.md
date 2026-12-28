@@ -25,9 +25,13 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
    - *A second entry says "cancelled"* while the first (same title, day, time and place) is still listed: the first goes off and the editor is asked, once (Assel, 28 Dec 2026).
    - *The words in `config/sources.yaml`* (`titles_with`, `titles_without`) decide which **new** events come in. An event Kiddu already knows is always read. If its new title no longer passes and no other feed lists it, the editor is asked. To drop one that is already in, reject it.
    - *Only the text changed:* the new part is highlighted under "Source text", and what disappeared is listed below it.
+   - *Several warnings* are all listed, also ones answered before the event came back to the queue. One never hides another.
+   - *Two feeds that name another day, time or place* for an event nobody decided on: it goes to the editor until they agree.
+   - *A feed that is no longer read* (switched off, deleted, another address) is not shown as "the source now". When no other feed lists the event, the page says so.
    - *Two entries with the same title, time and place* are two events. If the editor refused the first, the second is refused too.
    On the review page:
-   - *A new place* needs a new point on the map: choose it in "Known place", or type the coordinates. If only the name was wrong, tick that the point is right.
+   - *Name, address, town and point are one place.* Whoever changes only a part of it is asked to tick that they belong together. Or choose a known place, or change them all.
+   - *What cannot be used is refused*, not dropped: ages 0 to 99, price 0 to 500, a point outside Catalonia, a link without https://, an empty title.
    - *Choose or type, not both:* if you pick "The source now" and also type something else in the same field, or pick a place in the list and also type one, nothing is saved and the page says why.
    - *An event* needs a starting day and cannot end before it starts.
 7. **Publishing:** with `publishing.auto_publish: false` (pilot default) everything waits in the review queue. With it on, only drafts with confidence ≥ `auto_publish_min_confidence`, no issues and a known place publish themselves (marked "auto"). What an editor changed is never overwritten, and what an editor took off never comes back by itself.

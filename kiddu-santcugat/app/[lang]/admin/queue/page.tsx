@@ -35,7 +35,7 @@ export default async function Queue({ params, searchParams }: { params: Promise<
                 <h3>{firstText(d.item.title)}</h3>
                 <div className="meta"><span>{d.item.start?.replace('T', ' ') ?? 'No date'}</span><span>{d.item.placeName ?? d.item.town}</span><span>{d.item.price === 0 ? 'Free' : d.item.price != null ? `€${d.item.price}` : 'Price ?'}</span></div>
                 {d.issues.length > 0 && <div className="warn">{d.issues.join(' · ')}</div>}
-                {differences(d).map((x) => <div key={x.key} className="warn">{x.label}: the source says now {x.theirs.map((o) => o.label).join(' / ')}</div>)}
+                {differences(d).map((x) => <div key={x.key} className="warn">{x.label}: {d.unread ? 'the source, no longer read, last said' : 'the source says now'} {x.theirs.map((o) => o.label).join(' / ')}</div>)}
                 {!!d.cancelledBy?.length && <div className="warn">Its source says cancelled or postponed</div>}
                 {d.rejectReason && <div className="note">Rejected: {d.rejectReason}</div>}
                 <p style={{ margin: '10px 0 0' }}><a className="btn secondary small" href={`/${lang}/admin/queue/${d.id}`}>Review</a></p>

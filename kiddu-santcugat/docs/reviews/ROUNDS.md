@@ -189,14 +189,21 @@ Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/editor.spec.ts`.
 
 ## Round 11: eb1c35e not cleared, nothing deployed
 28 Dec 2026, `17435cc..eb1c35e`: 0 BLOCKER, 3 MAJOR, 2 MINOR; gate green. The four MAJORs of round 10 are closed. All five reproduced here with the
-reviewer's probes. No fix started; Assel decides.
-| Finding | Proposed |
+reviewer's probes. Assel asked to fix all five.
+| Finding | Outcome |
 |---|---|
-| M1 The "second entry says cancelled" warning is overwritten the next morning when the first entry also changed (introduced in eb1c35e) | work the warnings out from what is stored each time, instead of keeping lines of text that replace each other |
-| M2 A first address typed on the old map point is not questioned (left out on purpose in eb1c35e, wrongly) | ask for the tick for every new name, address or town |
-| M3 After a feed is deleted or gets another address, its old facts are still shown as "The source now" | forget pages that are no longer read when another page lists the event |
-| m1 "And back again" when only one of two feeds went back | only when every page did |
-| m2 Age 18 or more, or a price above 500, is dropped without a word | refuse it and say so |
+| M1 The "second entry says cancelled" warning is overwritten the next morning (introduced in eb1c35e) | fixed: each kind of question replaces only itself; whenever an event goes to the editor, all open warnings are listed |
+| M2 A first address typed on the old map point is not questioned (left out on purpose in eb1c35e, wrongly) | fixed: every partial change of name, address, town or point needs the tick |
+| M3 A feed that is no longer read is shown as "The source now" | fixed: forgotten when another page lists the event; otherwise the page says that it is no longer read |
+| m1 "And back again" when only one of two feeds went back | fixed: only when every page did |
+| m2 Age 18 or more, or a price above 500, dropped without a word | fixed: refused and said; ages up to 99 are accepted |
+
+Found while fixing, also fixed: a notice in one feed was wiped by the other feed, so the event stayed public; when two feeds named another time, the
+last one read won; a new start day kept the old end; a refused event did not mention a later cancellation; the source's place did not bring its town.
+On a small phone the review page cut off the start time: fixed. Also: a deleted feed was still "now" when the other could not be read that morning, and a deleted feed that had said "cancelled" counted as taking it back.
+Own random days (`probes/builder-random.mts`): two feeds that disagree, are down, are deleted and come back, second entries, notices. Its first runs
+found three of these gaps; after the last fix 3,808 days without a broken rule. The reviewer's random days with five new seeds: no broken rule.
+Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/editor.spec.ts`.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).

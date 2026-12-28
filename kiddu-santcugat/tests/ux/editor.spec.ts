@@ -77,7 +77,7 @@ test('the place the editor types is the place that is published (M1)', async ({ 
   const id = `pl${Date.now()}`; put(atKnown(id)); await open(page, id);
   await expect(page.locator('#knownPlace'), 'the list still says the old place').toHaveValue(known[1].id);
   await page.locator('#placeName').fill('Teatre Nou'); await publish(page);
-  await expect(page.getByTestId('admin-error'), 'the point is still the old one').toContainText('point'); expect(isPublic(id)).toBe(false);
+  await expect(page.getByTestId('admin-error'), 'the point is still the old one').toContainText('belong together'); expect(isPublic(id)).toBe(false);
   await page.locator('#placeName').fill('Teatre Nou'); await page.locator('#address').fill('Carrer Nou 1'); await page.locator('#lat').fill('41.47'); await page.locator('#lng').fill('2.06');
   await publish(page); await page.waitForURL(/\/admin\/queue$/);
   expect(item(id)).toMatchObject({ placeName: 'Teatre Nou', address: 'Carrer Nou 1', lat: 41.47, lng: 2.06 });
@@ -89,7 +89,7 @@ test('another known place, a corrected name with the same point, and both at onc
   await expect(page.getByTestId('admin-error')).toContainText('list'); expect(isPublic(id)).toBe(false);
   await page.locator('#knownPlace').selectOption(known[2].id); await publish(page); await page.waitForURL(/\/admin\/queue$/);
   expect(item(id)).toMatchObject({ placeName: known[2].name, lat: known[2].lat, lng: known[2].lng });
-  await open(page, id); await page.locator('#placeName').fill('Teatre, sala 2'); await page.getByTestId('difference').getByLabel(/^The draft/).check(); await page.getByLabel(/point on the map is right/).check(); await publish(page); await page.waitForURL(/\/admin\/queue$/);
+  await open(page, id); await page.locator('#placeName').fill('Teatre, sala 2'); await page.getByTestId('difference').getByLabel(/^The draft/).check(); await page.getByLabel(/belong together/).check(); await publish(page); await page.waitForURL(/\/admin\/queue$/);
   expect(item(id)).toMatchObject({ placeName: 'Teatre, sala 2', lat: known[2].lat });
 });
 
@@ -126,6 +126,46 @@ test('the review page is readable in the dark, and marks what is new in the text
     const s = getComputedStyle(m), a = c(s.color), b = c(s.backgroundColor); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   });
   expect(ratio).toBeGreaterThan(4.5);
+});
+
+/** Independent review round 11. */
+const said = async (page: Page, id: string, text: string | RegExp) => { await publish(page); await expect(page.getByTestId('admin-error')).toContainText(text); expect(isPublic(id)).toBe(false); };
+const belongs = (page: Page) => page.getByLabel(/belong together/);
+
+test('any part of the place that is changed alone is questioned (M2)', async ({ page }) => {
+  const id = `ad${Date.now()}`; put(draft(id)); await open(page, id); // the source gave no address
+  for (const [field, value] of [['#address', 'Carrer Major, 3'], ['#town', 'Rubí'], ['#placeName', 'Teatre'], ['#lat', '41.49']]) { await page.locator(field).fill(value); await said(page, id, 'belong together'); }
+  await page.locator('#placeName').fill('Teatre'); await page.locator('#lat').fill('41.4702'); await said(page, id, 'belong together'); // the old point, 20 metres on
+  await page.locator('#address').fill('Carrer Major, 3'); await belongs(page).check(); await publish(page); await page.waitForURL(/\/admin\/queue$/);
+  expect(item(id)).toMatchObject({ address: 'Carrer Major, 3', lat: 41.47 });
+  const it2 = `ae${Date.now()}`; put(atKnown(it2)); await open(page, it2); // a new name and point beside the old address
+  await page.locator('#placeName').fill('Teatre'); await page.locator('#lat').fill('41.49'); await said(page, it2, 'belong together');
+});
+
+test('what cannot be used is refused, not dropped (m2)', async ({ page }) => {
+  const id = `va${Date.now()}`; put(draft(id)); await open(page, id); await page.locator('form[action="/api/admin/draft"]').evaluate((f) => { (f as HTMLFormElement).noValidate = true; });
+  for (const [field, value] of [['#price', '600'], ['#ageMin', '120'], ['#title', ''], ['#lng', '20.8'], ['#lng', ''], ['#bookingUrl', 'www.example.org']]) {
+    await page.locator('form[action="/api/admin/draft"]').evaluate((f) => { (f as HTMLFormElement).noValidate = true; }); await page.locator(field).fill(value); await said(page, id, 'cannot be used');
+  }
+  await page.locator('#ageMin').fill('12'); await page.locator('#ageMax').fill('6'); await said(page, id, 'cannot be used');
+  await page.locator('#ageMin').fill('18'); await publish(page); await page.waitForURL(/\/admin\/queue$/); expect(item(id).ageMin).toBe(18);
+});
+
+test('a new day for the start does not stretch the event to the old end', async ({ page }) => {
+  const id = `en${Date.now()}`, d = draft(id); (d.item as Record<string, unknown>).end = '2027-01-05T13:00'; put({ ...d, sources: [{ ...d.sources[0], says: undefined }] }); await open(page, id);
+  await page.locator('#start').fill('2027-01-04T17:00'); await said(page, id, 'Ends');
+  await page.locator('#start').fill('2027-01-04T17:00'); await page.locator('#end').fill(''); await publish(page); await page.waitForURL(/\/admin\/queue$/); expect(item(id).start).toBe('2027-01-04T17:00');
+});
+
+test('a source that is no longer read is not called "the source now" (M3)', async ({ page }) => {
+  const id = `un${Date.now()}`, d = draft(id, { edited: true, unread: true }); d.sources[0].says.start = '2027-01-05T17:00'; put(d); await open(page, id);
+  await expect(page.getByTestId('unread')).toBeVisible(); await expect(page.getByTestId('difference')).toContainText('no longer read'); await expect(page.getByTestId('difference')).not.toContainText('The source now');
+});
+
+test('on a phone the day, the time and the place can be read whole', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 }); const id = `ph${Date.now()}`; put(draft(id)); await open(page, id);
+  for (const f of ['#start', '#end', '#placeName', '#address']) expect((await page.locator(f).boundingBox())!.width, f).toBeGreaterThan(230);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
 test('no plan for an event that is over', async ({ page, baseURL }) => {
