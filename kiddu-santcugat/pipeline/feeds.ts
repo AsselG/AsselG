@@ -29,25 +29,36 @@ const coord = (v: string) => { const n = Number(v.replace(',', '.')); return v.t
 export function agesFrom(text: string): { min: number | null; max: number | null } {
   const range = text.match(/\bde\s+(\d{1,2})\s+a\s+(\d{1,2})\s+anys\b/i) ?? text.match(/\b(\d{1,2})\s*[-–]\s*(\d{1,2})\s*anys\b/i);
   if (range) return { min: Number(range[1]), max: Number(range[2]) };
-  const from = text.match(/\bEdat:\s*\+?\s*(\d{1,2})/i) ?? text.match(/\ba partir de\s+(\d{1,2})\s+anys\b/i) ?? text.match(/\+\s?(\d{1,2})\s+anys\b/i);
+  const from = text.match(/\bEdat(?: recomanada)?\s*:\s*\+?\s*(\d{1,2})\b/i) ?? text.match(/\ba partir de\s+(\d{1,2})\s+anys\b/i) ?? text.match(/\+\s?(\d{1,2})\s+anys\b/i);
   return { min: from ? Number(from[1]) : null, max: null };
 }
 export function priceFrom(text: string): number | null {
-  if (/\bgratu[iï]t/i.test(text) || /\bentrada lliure\b/i.test(text)) return 0;
-  const m = text.match(/(\d{1,3}(?:[.,]\d{1,2})?)\s*€/);
-  return m ? Number(m[1].replace(',', '.')) : null;
+  // "Preu: 7€ (…). Gratuït per a menors de 3 anys" costs 7 euros: a stated price wins over the word "free".
+  const m = text.match(/\bpreu\b[^€.\d]{0,30}(\d{1,3}(?:[.,]\d{1,2})?)\s*€/i);
+  if (m) return Number(m[1].replace(',', '.'));
+  if (/€|\beuros?\b/i.test(text)) return null; // an amount we cannot place: unknown, not a guess
+  return /\bgratu[iï]t/i.test(text) || /\bentrada lliure\b/i.test(text) ? 0 : null;
 }
 const THEME_WORDS: [Theme, RegExp][] = [
+  ['fun', /\b(cavalcada|patge|patgessa|reis|inflables|jocs|festa)\b/i],
   ['sport', /\b(cursa|esport|futbol|bàsquet|natació|patinatge|race|hoquei)/i],
   ['nature', /\b(natura|bosc|hort|parc natural|collserola|animals|excursió)/i],
   ['education', /\b(conte|contes|llegim|lectura|biblioteca|ciència|taller de robòtica|museu)/i],
-  ['art', /\b(titelles|teatre|màgia|música|concert|dansa|dibuix|pintura|art|circ|òpera|espectacle)/i],
+  ['art', /\b(titelles|teatre|màgia|música|concert|dansa|dibuix|pintura|arts?\b|circ\b|cinema|festival anima|pel·lícul|òpera|espectacle)/i],
 ];
 export function themesFrom(text: string): Theme[] {
   const t = THEME_WORDS.filter(([, re]) => re.test(text)).map(([th]) => th).slice(0, 2);
   return t.length ? t : ['fun'];
 }
-const OUTDOOR = /\b(placa|parc|jardins|carrer|rambla|platja|bosc|camp|passeig)\b/;
+/** A film about animals is not a nature activity: when the title says what it is, the description is not asked. */
+const themesOf = (title: string, description: string) => (THEME_WORDS.some(([, re]) => re.test(title)) ? themesFrom(title) : themesFrom(description));
+
+/** The venue's name starts with a square, street or park (an address in brackets does not count), or it is a parade or a walk. */
+const OUTDOOR = /^(placa|pl|parc|jardins|carrer|c|avinguda|av|rambla|platja|bosc|camp|passeig|pg)\b/;
+const OUTDOOR_TITLE = /\b(cavalcada|ruta|rutes|passejada|excursio|trenet)\b/;
+
+/** On the title without accents or signs: "CANCEL·LAT" is "cancel lat". */
+const CANCELLED = /\b(cancel l|cancell?a|ajorna[td]|aplaza|suspes|suspend)/;
 
 /** Builds a draft from a structured feed item. Facts come from the feed; the town hall's own text is not copied. */
 export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; defaultTown: string }): Verified {
@@ -56,6 +67,7 @@ export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; de
   const title = f.title.replace(/\s+/g, ' ').trim();
   const day = isoDate(f.datainici);
   if (!title || !day) return { item: null as never, evidence: { title: null, date: null, price: null, age: null, place: null }, issues: ['Title or date missing'], confidence: 0, rejectReason: 'bad item' };
+  if (CANCELLED.test(norm(title))) return { item: null as never, evidence: { title, date: null, price: null, age: null, place: null }, issues: ['Cancelled or postponed'], confidence: 0, rejectReason: 'cancelled' };
   const [t1, t2] = times(f.hora);
   if (!t1) { issues.push('Time missing'); confidence -= 0.1; }
   const start = `${day}T${t1 ?? '00:00'}`;
@@ -67,12 +79,11 @@ export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; de
   const place = matchPlace(ctx.places, f.lloc);
   if (lat == null && place) { lat = place.lat; lng = place.lng; }
   if (lat == null) { issues.push('Location unknown: choose a place for the map'); confidence -= 0.25; }
-  const text = `${title} ${f.description} ${f.tipus}`;
   const ages = agesFrom(f.description);
   const item: DraftItem = {
     id: '', type: 'event', status: 'draft', title: { ca: title }, originalLanguage: 'ca', descriptionAiGenerated: false,
-    themes: themesFrom(text), ageMin: ages.min, ageMax: ages.max, price: priceFrom(f.description),
-    indoor: !OUTDOOR.test(` ${norm(f.lloc)} `), lat, lng,
+    themes: themesOf(title, f.description), ageMin: ages.min, ageMax: ages.max, price: priceFrom(f.description),
+    indoor: !OUTDOOR.test(norm(f.lloc)) && !OUTDOOR_TITLE.test(norm(title)), lat, lng,
     placeName: f.lloc || undefined, address: place?.address, town: ctx.defaultTown,
     start, end, sourceUrl: /^https?:\/\//.test(f.link) ? f.link : '', lastChecked: ctx.now.slice(0, 10),
   };

@@ -17,7 +17,10 @@ export interface VisibleItem {
 }
 
 export function isExpired(item: Item, now: string): boolean {
-  return item.type === 'event' && !!item.end && item.end < now;
+  if (item.type !== 'event') return false;
+  // Without an end time (most town hall events) it is over when its day is.
+  const end = item.end ?? (item.start ? `${dateOf(item.start)}T23:59` : '');
+  return !!end && end < now;
 }
 
 export function ageDays(item: Item, now: string): number {
@@ -79,7 +82,7 @@ export function visibleItems(items: Item[], f: Filters, ctx: Context): VisibleIt
       const hb = hasAge(b.item) ? 0 : 1;
       if (ha !== hb) return ha - hb;
     }
-    return a.distanceKm - b.distanceKm;
+    return a.distanceKm - b.distanceKm || (a.item.start ?? '').localeCompare(b.item.start ?? ''); // same place: the next one first
   });
   return out;
 }

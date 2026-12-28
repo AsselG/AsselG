@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { isLang, pick, t, LANG_NAMES } from '@/lib/i18n';
+import { DICTS, isLang, pick, t, LANG_NAMES, type Key } from '@/lib/i18n';
 import { loadCatalogue } from '@/lib/catalogue';
 import { ageDays, isExpired, similarUpcoming } from '@/lib/filters';
 import { filterContext } from '@/lib/server-context';
@@ -33,6 +33,7 @@ export default async function ItemPage({ params }: { params: Promise<{ lang: str
   );
   const ic = (I: typeof Clock) => <I className="i" size={16} aria-hidden />;
   const theme = item.themes[0];
+  const fromMap = item.sourceUrl.startsWith('https://www.openstreetmap.org/');
   return (
     <article data-testid="item-detail" data-type={item.type} className={`t-${theme}`}>
       <a className="back" href={`/${L}`}><ArrowLeft className="i" size={16} aria-hidden />{t(L, 'back')}</a>
@@ -57,7 +58,7 @@ export default async function ItemPage({ params }: { params: Promise<{ lang: str
         {item.bookingUrl && (
           <a className="btn secondary" data-testid="booking" href={item.bookingUrl} rel="noopener" target="_blank"><Ticket className="i" size={17} aria-hidden />{t(L, 'bookingLink')}</a>
         )}
-        <a className="link" data-testid="source" href={item.sourceUrl} target="_blank" rel="noopener">{t(L, 'source')} ↗</a>
+        <a className="link" data-testid="source" href={item.sourceUrl} target="_blank" rel="noopener">{t(L, fromMap ? 'sourceOsm' : 'source')} ↗</a>
       </div>
 
       <dl className="facts">
@@ -81,12 +82,12 @@ export default async function ItemPage({ params }: { params: Promise<{ lang: str
         <Fact icon={ic(Baby)} label={t(L, 'ageRange')} id="age">{ageLabel(item, L)}</Fact>
         <Fact icon={ic(Euro)} label={t(L, 'price')} id="price">{priceLabel(item, L)}</Fact>
         <Fact icon={ic(House)} label={t(L, 'setting')} id="setting">{t(L, item.indoor ? 'indoor' : 'outdoor')}</Fact>
-        {item.facilities?.length ? <Fact icon={ic(Accessibility)} label={t(L, 'facilities')} id="facilities">{item.facilities.join(', ')}</Fact> : null}
+        {item.facilities?.length ? <Fact icon={ic(Accessibility)} label={t(L, 'facilities')} id="facilities">{item.facilities.map((x) => (`fac_${x}` in DICTS[L] ? t(L, `fac_${x}` as Key) : x)).join(', ')}</Fact> : null}
         {item.activityLanguages?.length ? (
           <Fact icon={ic(Languages)} label={t(L, 'language')} id="activity-language">{item.activityLanguages.map((x) => LANG_NAMES[x]).join(', ')}</Fact>
         ) : null}
       </dl>
-      <p className="checked">{t(L, 'lastChecked', { date: longDate(item.lastChecked, L) })}</p>
+      <p className="checked">{t(L, 'lastChecked', { date: longDate(item.lastChecked, L) })}{fromMap && <> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">{t(L, 'osmCredit')}</a></>}</p>
       {expired && similar.length > 0 && (
         <section className="similar" data-testid="similar">
           <div className="section-head"><h2>{t(L, 'similar')}</h2></div>

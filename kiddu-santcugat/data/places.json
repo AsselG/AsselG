@@ -1,1 +1,135 @@
-[]
+[
+ {
+  "id": "placa-octavia",
+  "name": "Plaça d'Octavià",
+  "aliases": [
+   "Plaça Octavià"
+  ],
+  "address": "Sant Cugat del Vallès",
+  "lat": 41.47342,
+  "lng": 2.08434
+ },
+ {
+  "id": "placa-sant-pere",
+  "name": "Plaça de Sant Pere",
+  "aliases": [],
+  "address": "Sant Cugat del Vallès",
+  "lat": 41.47293,
+  "lng": 2.0821
+ },
+ {
+  "id": "placa-miquel-ros",
+  "name": "Plaça de Miquel Ros",
+  "aliases": [],
+  "address": "La Floresta, Sant Cugat del Vallès",
+  "lat": 41.44517,
+  "lng": 2.07293
+ },
+ {
+  "id": "placa-joan-borras",
+  "name": "Plaça de Joan Borràs",
+  "aliases": [
+   "Pl. Joan Borràs",
+   "Plaça Joan Borràs"
+  ],
+  "address": "Mira-sol, Sant Cugat del Vallès",
+  "lat": 41.46876,
+  "lng": 2.0623
+ },
+ {
+  "id": "placa-coll-creu-blau",
+  "name": "Plaça del Coll de la Creu d'en Blau",
+  "aliases": [],
+  "address": "Les Planes, Sant Cugat del Vallès",
+  "lat": 41.43358,
+  "lng": 2.09392
+ },
+ {
+  "id": "avinguda-gracia",
+  "name": "Avinguda de Gràcia",
+  "aliases": [
+   "Av. de Gràcia"
+  ],
+  "address": "Sant Cugat del Vallès",
+  "lat": 41.46731,
+  "lng": 2.08467
+ },
+ {
+  "id": "teatre-unio",
+  "name": "Teatre de la Unió",
+  "aliases": [
+   "Sala Clavé",
+   "La Unió Centre Cultural"
+  ],
+  "address": "Avinguda de Josep Anselm Clavé, 13-17, Sant Cugat del Vallès",
+  "lat": 41.47168,
+  "lng": 2.08028
+ },
+ {
+  "id": "arxiu-municipal",
+  "name": "Arxiu Municipal",
+  "aliases": [],
+  "address": "Sant Cugat del Vallès",
+  "lat": 41.46824,
+  "lng": 2.08244
+ },
+ {
+  "id": "mercat-torreblanca",
+  "name": "Mercat de Torreblanca",
+  "aliases": [
+   "Mercat Torreblanca"
+  ],
+  "address": "Sant Cugat del Vallès",
+  "lat": 41.47039,
+  "lng": 2.08978
+ },
+ {
+  "id": "centre-social-floresta",
+  "name": "Centre Social i Sanitari de la Floresta",
+  "aliases": [
+   "Centre Social i Sanitari La Floresta"
+  ],
+  "address": "La Floresta, Sant Cugat del Vallès",
+  "lat": 41.44518,
+  "lng": 2.07476
+ },
+ {
+  "id": "canals-galeria",
+  "name": "Canals Galeria d'Art",
+  "aliases": [],
+  "address": "Carrer d'Orient, 24, Sant Cugat del Vallès",
+  "lat": 41.47445,
+  "lng": 2.08753
+ },
+ {
+  "id": "cal-gerrer",
+  "name": "Casa Museu Cal Gerrer",
+  "aliases": [],
+  "address": "Sant Cugat del Vallès",
+  "lat": 41.4732,
+  "lng": 2.08418
+ },
+ {
+  "id": "zem-rambla-celler",
+  "name": "Zona Esportiva Municipal Rambla del Celler",
+  "aliases": [
+   "ZEM Rambla del Celler"
+  ],
+  "address": "Rambla del Celler, Sant Cugat del Vallès",
+  "lat": 41.47028,
+  "lng": 2.08426
+ },
+ {
+  "id": "monestir",
+  "name": "Monestir de Sant Cugat",
+  "aliases": [
+   "Església del Monestir",
+   "Sala Capitular del Monestir",
+   "muralla del Monestir",
+   "Museu del Monestir"
+  ],
+  "address": "Sant Cugat del Vallès",
+  "lat": 41.47388,
+  "lng": 2.08518
+ }
+]

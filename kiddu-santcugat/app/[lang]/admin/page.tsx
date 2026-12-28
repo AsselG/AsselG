@@ -62,7 +62,8 @@ export default async function Dashboard({ params }: { params: Promise<{ lang: st
             </tbody>
           </table></div>
         )}
-        <p className="note">Sources are listed in config/sources.yaml. Add or switch them off there.</p>
+        <p className="note">Read every morning. Sources are listed in config/sources.yaml. Add or switch them off there.</p>
+        <form method="post" action={`/api/gather?back=${lang}`}><button className="btn secondary small" type="submit" data-testid="gather-now">Read the sources now</button></form>
       </section>
     </div>
   );

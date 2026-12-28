@@ -80,7 +80,7 @@ Then("the pipeline stops calling AI and only refreshes existing items' freshness
   expect(run.aiCalls.total).toBe(0);
   expect(run.totals.freshnessChecked).toBeGreaterThanOrEqual(1);
   type I = { title: Record<string, string>; lastChecked: string };
-  const hora = storeDocs<I>('item:').find((i) => Object.values(i.title)[0] === t(world, 'Hora del conte'));
+  const hora = storeDocs<Record<string, I>>('catalogue:items').flatMap((doc) => Object.values(doc)).find((i) => Object.values(i.title)[0] === t(world, 'Hora del conte'));
   expect(hora?.lastChecked).toBe('2026-11-12');
 });
 

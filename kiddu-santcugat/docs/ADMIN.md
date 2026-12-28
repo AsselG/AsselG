@@ -11,11 +11,17 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
 3. **Extraction:** Claude Haiku 5.5 (config `ai.extraction_model`) returns a strict JSON structure. If the output is broken, the page is retried once with Claude Sonnet 5.5 (`ai.escalation_model`), then given up.
 4. **Our own checks (the AI is never trusted on its word):** every fact must come with a short quote that we find on the page; past events are dropped; impossible ages and prices are dropped; the venue must match a known place (data/places.json) to get map coordinates. The result is a confidence score and a list of issues.
 5. **Dedupe:** the same title + start + place from two websites becomes one draft with two sources. Rejected drafts are remembered and never queued again.
-6. **Publishing:** with `publishing.auto_publish: false` (pilot default) everything waits in the review queue. With it on, only drafts with confidence ≥ `auto_publish_min_confidence`, no issues and a known place publish themselves (marked "auto").
-7. **Cost guard:** when this month's AI spend reaches `ai.monthly_budget_eur`, the pipeline stops calling the AI and only does freshness checks; the dashboard shows an alert.
+6. **Taken off at the source:** when an event is no longer in the official feed, or its title says cancelled, it leaves the site the same day ("withdrawn") and comes back if the town hall lists it again. If most of a feed disappears at once, that is treated as a fault: nothing is taken off and the source shows an error.
+7. **Publishing:** with `publishing.auto_publish: false` (pilot default) everything waits in the review queue. With it on, only drafts with confidence ≥ `auto_publish_min_confidence`, no issues and a known place publish themselves (marked "auto"). What an editor changed is never overwritten, and what an editor took off never comes back by itself.
+8. **Cost guard:** when this month's AI spend reaches `ai.monthly_budget_eur`, the pipeline stops calling the AI and only does freshness checks; the dashboard shows an alert.
 
-## Two kinds of sources
+## Every morning, by itself
+`netlify/functions/gather.mjs` runs daily at 04:23 UTC and calls `/api/gather`, which reads the official feeds (every day) and OpenStreetMap (once a week). No AI, no cost. `type: web` sources are left for a run by hand and show "needs AI". The dashboard has a button to read the sources at once, for example after a change in config.
+
+## Three kinds of sources
 - **Official structured feeds (`type: rss`)**, e.g. the town hall's children's agenda feed: date, time, venue and map coordinates are used as given. **No AI, no cost, no key needed.** Age and price are read from the description with fixed patterns; themes are guessed from keywords (check them in the review queue). The town hall's own description text is not copied: families see the facts and a link to the official page.
+- `titles_with` / `titles_without` on a feed: only events whose title has a word starting with one of these, or with none of these. For feeds that are not only for families.
+- **OpenStreetMap (`type: overpass`)**: playgrounds in named parks and squares, libraries, museums, indoor play. A playground takes the name of the park around it; without a name it is left out. Opening hours only when they are simple to read; otherwise "not specified". ODbL: every place links to its map page and shows the credit.
 - **Web pages (`type: web`)**: the AI extracts events and our checks verify every fact against the page. Needs `ANTHROPIC_API_KEY`.
 
 First real run (2026-11-15): the town hall's "Infantils" feed gave 22 upcoming events, 20 with coordinates, at €0.
@@ -35,7 +41,7 @@ The key must be generated, never chosen: 32 or more random characters (`openssl 
 - **Runs:** counts and cost of every run.
 
 ## Running the pipeline
-The hosted site cannot run it (Netlify functions stop after seconds). Run it from a computer or GitHub Actions; it writes to the same store.
+Only `type: web` sources need this (the feeds and the map run by themselves). Run it from a computer or GitHub Actions; it writes to the same store.
 ```bash
 cd kiddu-santcugat && npm ci
 export ANTHROPIC_API_KEY=...            # console.anthropic.com

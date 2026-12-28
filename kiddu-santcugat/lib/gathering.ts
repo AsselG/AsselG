@@ -10,23 +10,26 @@ export interface Evidence { title: string | null; date: string | null; price: st
 
 export interface Draft {
   id: string; key: string;
-  status: 'pending' | 'published' | 'rejected';
+  /** withdrawn: the source took it off (cancelled, moved); published again if it comes back. */
+  status: 'pending' | 'published' | 'rejected' | 'withdrawn';
   item: DraftItem; evidence: Evidence; issues: string[]; confidence: number;
   model: string; sources: SourceRef[]; runId: string;
   createdAt: string; updatedAt: string; edited?: boolean;
   rejectReason?: string; origin?: 'auto' | 'editor';
+  /** An editor took it off the site: it never publishes itself again. */
+  held?: boolean;
 }
 
 export interface SourceResult {
   id: string; name: string; url: string;
-  status: 'ok' | 'unchanged' | 'blocked-robots' | 'blocklisted' | 'error' | 'invalid-output' | 'skipped-budget' | 'disabled';
+  status: 'ok' | 'unchanged' | 'blocked-robots' | 'blocklisted' | 'error' | 'invalid-output' | 'skipped-budget' | 'disabled' | 'needs-ai' | 'not-due';
   error?: string; extracted: number; queued: number; published: number; rejected: number;
 }
 export interface RunReport {
   runId: string; area: string; startedAt: string; finishedAt: string; budgetReached: boolean;
   aiCalls: Record<string, number> & { total: number };
   tokens: { input: number; output: number }; costEur: number;
-  totals: { fetched: number; changed: number; extracted: number; published: number; queued: number; rejected: number; unchanged: number; skipped: number; escalated: number; invalid: number; freshnessChecked: number };
+  totals: { fetched: number; changed: number; extracted: number; published: number; queued: number; rejected: number; unchanged: number; skipped: number; escalated: number; invalid: number; freshnessChecked: number; withdrawn?: number };
   sources: SourceResult[];
 }
 
@@ -40,7 +43,7 @@ export const draftIdOf = (key: string) => createHash('sha1').update(key).digest(
 export const itemIdOf = (draftId: string) => `s-${draftId}`;
 export const firstText = (l: Partial<Record<Lang, string>> | undefined) => (l ? Object.values(l)[0] ?? '' : '');
 
-const k = { draft: (id: string) => `draft:${id}`, item: (id: string) => `item:${id}`, run: (id: string) => `run:${id}`, page: (url: string) => `page:${createHash('sha1').update(url).digest('hex')}` };
+const k = { draft: (id: string) => `draft:${id}`, run: (id: string) => `run:${id}`, page: (url: string) => `page:${createHash('sha1').update(url).digest('hex')}` };
 
 export const getDraft = (id: string) => store().get<Draft>(k.draft(id));
 export const saveDraft = (d: Draft) => store().set(k.draft(d.id), d);
@@ -48,12 +51,24 @@ export async function listDrafts(status?: Draft['status']): Promise<Draft[]> {
   const all = await Promise.all((await store().list('draft:')).map((x) => store().get<Draft>(x)));
   return all.filter((d): d is Draft => !!d && (!status || d.status === status));
 }
-export const getItem = (id: string) => store().get<Item>(k.item(id));
-export async function listItems(): Promise<Item[]> {
-  return (await Promise.all((await store().list('item:')).map((x) => store().get<Item>(x)))).filter((i): i is Item => !!i);
+export const deleteDraft = (id: string) => store().del(k.draft(id));
+
+/** Everything published, in one document: the home page reads it on every visit, so it must not cost one read per event. */
+const ITEMS = 'catalogue:items';
+type Items = Record<string, Item>;
+export const listItems = async (): Promise<Item[]> => Object.values((await store().get<Items>(ITEMS)) ?? {});
+export const getItem = async (id: string): Promise<Item | null> => (await store().get<Items>(ITEMS))?.[id] ?? null;
+export async function changeItems(put: Item[], remove: string[] = []) {
+  if (!put.length && !remove.length) return;
+  await store().update<Items>(ITEMS, (cur) => {
+    const next = { ...cur };
+    for (const id of remove) delete next[id];
+    for (const i of put) next[i.id] = i;
+    return next;
+  });
 }
-export const saveItem = (i: Item) => store().set(k.item(i.id), i);
-export const deleteItem = (id: string) => store().del(k.item(id));
+export const saveItem = (i: Item) => changeItems([i]);
+export const deleteItem = (id: string) => changeItems([], [id]);
 export const saveRun = (r: RunReport) => store().set(k.run(r.runId), r);
 export async function listRuns(): Promise<RunReport[]> {
   const all = (await Promise.all((await store().list('run:')).map((x) => store().get<RunReport>(x)))).filter((r): r is RunReport => !!r);
@@ -71,19 +86,23 @@ export async function monthSpend(now: string): Promise<number> {
 
 export class PublishError extends Error {}
 
-/** Turns a draft into a public item. A location is required: families find things on the map. */
-export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: string): Promise<Item> {
+/** The public item for a draft. A location is required: families find things on the map. */
+export function itemOf(d: Draft, origin: 'auto' | 'editor', now: string): Item {
   if (d.item.lat == null || d.item.lng == null) throw new PublishError('needs a location');
-  const item: Item = { ...d.item, lat: d.item.lat, lng: d.item.lng, id: itemIdOf(d.id), status: 'published', origin, sources: d.sources.map((s) => s.url), lastChecked: dateOf(now) };
+  return { ...d.item, lat: d.item.lat, lng: d.item.lng, id: itemIdOf(d.id), status: 'published', origin, sources: d.sources.map((s) => s.url), lastChecked: dateOf(now) };
+}
+export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: string): Promise<Item> {
+  const item = itemOf(d, origin, now);
   await saveItem(item);
   d.status = 'published'; d.origin = origin; d.updatedAt = now;
+  if (origin === 'editor') d.held = undefined;
   await saveDraft(d);
   return item;
 }
 
-/** Takes an item off the public site; the draft goes back to the queue. */
+/** An editor takes an item off the public site; the draft goes back to the queue and stays there until an editor decides. */
 export async function unpublish(itemId: string, now: string) {
   await deleteItem(itemId);
   const d = await getDraft(itemId.replace(/^s-/, ''));
-  if (d) { d.status = 'pending'; d.origin = undefined; d.updatedAt = now; await saveDraft(d); }
+  if (d) { d.status = 'pending'; d.origin = undefined; d.held = true; d.updatedAt = now; await saveDraft(d); }
 }
