@@ -1,0 +1,104 @@
+# round4-http.mjs
+
+[1] Can a stranger with the link learn a private note without ever seeing it?
+  four 300-letter notes, child WITHOUT a note: ok ok ok ok
+  four 300-letter notes, child WITH a note   : ok ok ok refused
+  length found for the hidden note: 11 (real: 11)
+   guess "Peanuts": refused = wrong
+   guess "No nuts": refused = wrong
+   guess "Celiac": refused = wrong
+   guess "Gluten free": refused = wrong
+   guess "Milk allergy": refused = wrong
+   guess "Nut allergy": ACCEPTED = this is the note
+   guess "Egg allergy": refused = wrong
+   guess "Asthma": refused = wrong
+  is the note itself in the public page? false
+
+[2] Same guesses on the deployed version (is the leak new?)
+  different replies seen: [ 'http://localhost:3201/en/party/xCp0paaGS9ddMcWT?g=ID&ok=yes' ]
+
+[3] Answered on the deployed version, then deploy, then the same phone opens the page and changes the food
+  form before deploy: { sibling: 'Ona', adults: '2', yes: true }
+  form after deploy : { sibling: '', adults: '0', yes: false }
+  host before: answered by Marta | siblings  with Ona (Pasta) | note [ 'Nut allergy' ]
+  reply: ok=yes
+  host after : (no parent name) | siblings (none) | note [ 'Nut allergy' ]
+
+[4] Mum answers with a brother, dad answers "yes" on his phone with the brother too, mum changes the food
+  deployed: form shows brother "Ona"; after mum's change the list says  with Ona (Pasta) | answered by Jordi
+  reviewed: form shows brother ""; after mum's change the list says (none) | (no parent name)
+
+[5] Double tap on Send: the same request twice with the same cookie
+  name kept for the host? (no parent name) | ok=yes | ok=yes
+  remove note twice: ok=yes&note=removed then ok=yes&note=kept | host note: []
+
+[6] A phone that refuses cookies: is the family told the answer arrived?
+  deployed: thanks shown
+  reviewed: NO message
+
+[7] "Nut allergy", then "No allergies", then "Nut allergy" again
+  host sees: [ 'Nut allergy · No allergies' ]
+
+[8] Privacy: what each kind of cookie shows on the public page and calendar
+  none: note false, parent false, remove box false
+  plain id: note false, parent false, remove box false
+  mum own: note false, parent false, remove box true
+  mum + ?g: note false, parent false, remove box true
+  other child, same signature: note false, parent false, remove box false
+  other party signature: note false, parent false, remove box false
+  errors: note false, parent false, remove box false
+  array: note false, parent false, remove box false
+  calendar: note false parent false
+  /en/party/ID/host 404
+  /en/party/ID/k/wrongkey 404
+  /en/admin/parties 404
+  /en/admin/parties/ID 404
+  host POST without key 404 | cleanup without key 404
+  typed " PAU " again: ok=yes | note still there [ 'SECRET-NOTE' ]
+  plain-id clear: ok=yes&note=kept [ 'SECRET-NOTE' ]
+
+[9] The version that is live now (0d72b38)
+  no cookie: note false, parent false
+  plain id: note false, parent false
+  mum: note false, parent false
+  stranger who answered blank: note false, parent false
+  calendar: note false | host page without key 404
+  mum's allergy note, then dad's own note, live: host sees [ 'I pick Pau up at 19:30' ]
+  mum's allergy note, then dad's own note, reviewed: host sees [ 'Severe nut allergy · I pick Pau up at 19:30' ]
+
+# round4-browser.cjs
+A host, before deploy : Pau answered by Marta Nut allergy Coming Pizza Ona (Pasta) 0 Remove
+A child chosen: true | brother in form: "" | warning shown: 0
+A host, after change  : Pau Nut allergy Coming Pasta 0 Remove | ok=yes
+B old open page, new server: Pau Nut allergy Coming Pizza 0 Remove | ok=yes
+C first answer : Pau answered by Marta Milk Coming Pizza 0 Remove
+C after double tap: Pau Milk Coming Pasta 0 Remove | POSTs seen 2
+D Biel P. → err=child#reply | note left in form: "" | Please choose your child, or write their name. / Your answer was not sent. If you wrote a note, please write it again.
+D Ona (2) → g=eCyQG9M6&err=sibling#reply | note left in form: "" | Each brother or sister needs a name and a food choice. / Your answer was not sent. If you wrote a note, please write it again.
+D no food → stays, note kept: Nut allergy
+E /ca/party/ID/host page width 320 of 320
+E /ca/party/ID?err=note page width 320 of 320
+E /ca/party/ID?err=food page width 320 of 320
+E /ca/party/ID?ok=yes&note=kept page width 320 of 320
+
+# images: made with round4-images-make.py, cleaned with lib/image-clean.ts, compared with round4-images-compare.py
+a.png same picture True | frames 1 | camera name left False
+alpha.webp same picture True | frames 1 | camera name left False
+anim.png same picture True | frames 2 | camera name left False
+anim.webp same picture True | frames 2 | camera name left False
+cmyk.jpg same picture True | frames 1 | camera name left False
+grey.jpg same picture True | frames 1 | camera name left False
+icc.jpg same picture True | frames 1 | camera name left False
+ll.webp same picture True | frames 1 | camera name left False
+lossy.webp same picture True | frames 1 | camera name left False
+o1.jpg same picture True | frames 1 | camera name left False
+o2.jpg same picture True | frames 1 | camera name left False
+o3.jpg same picture True | frames 1 | camera name left False
+o4.jpg same picture True | frames 1 | camera name left False
+o5.jpg same picture True | frames 1 | camera name left False
+o6.jpg same picture True | frames 1 | camera name left False
+o7.jpg same picture True | frames 1 | camera name left False
+o8.jpg same picture True | frames 1 | camera name left False
+pal.png same picture True | frames 1 | camera name left False
+rgb.png same picture True | frames 1 | camera name left False
+problems 0
