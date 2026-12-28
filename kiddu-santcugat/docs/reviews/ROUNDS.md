@@ -187,6 +187,17 @@ day or ending before it starts; an address with or without "www." is now the sam
 The reviewer's random days with five new seeds (3,430 days, 6,860 presses): no broken rule. Real agenda, both settings: every public event matches the feed.
 Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/editor.spec.ts`.
 
+## Round 11: eb1c35e not cleared, nothing deployed
+28 Dec 2026, `17435cc..eb1c35e`: 0 BLOCKER, 3 MAJOR, 2 MINOR; gate green. The four MAJORs of round 10 are closed. All five reproduced here with the
+reviewer's probes. No fix started; Assel decides.
+| Finding | Proposed |
+|---|---|
+| M1 The "second entry says cancelled" warning is overwritten the next morning when the first entry also changed (introduced in eb1c35e) | work the warnings out from what is stored each time, instead of keeping lines of text that replace each other |
+| M2 A first address typed on the old map point is not questioned (left out on purpose in eb1c35e, wrongly) | ask for the tick for every new name, address or town |
+| M3 After a feed is deleted or gets another address, its old facts are still shown as "The source now" | forget pages that are no longer read when another page lists the event |
+| m1 "And back again" when only one of two feeds went back | only when every page did |
+| m2 Age 18 or more, or a price above 500, is dropped without a word | refuse it and say so |
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
