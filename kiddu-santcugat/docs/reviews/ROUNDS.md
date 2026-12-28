@@ -207,18 +207,26 @@ Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/editor.spec.ts`.
 
 ## Round 12: 6607787 not cleared for the proposed settings, nothing deployed
 28 Dec 2026, `eb1c35e..6607787`: 0 BLOCKER, 4 MAJOR, 5 MINOR; gate green. The three MAJORs of round 11 are closed. The reviewer calls it safe with
-today's settings (one feed, nothing publishes itself). Not deployed: the condition was that nothing serious is open. Reproduced here: M1-M4, m1, m2.
-m3-m5 not rerun. No fix started; Assel decides.
-| Finding | Needs two feeds |
+today's settings (one feed, nothing publishes itself). Not deployed: the condition was that nothing serious is open. Assel chose one feed instead of
+more rules for two, and asked to fix the rest.
+| Finding | Outcome |
 |---|---|
-| M1 A feed that was down puts the old time back | yes |
-| M2 The page an editor relied on drops the event, nobody is asked | yes |
-| M3 A warning ends when the feed that raised it drops the event | yes |
-| M4 New feed address: a return to the first time is not asked | no |
+| M1 A feed that was down puts the old time back over a move | cannot happen: one feed per town; a second one is not read and shows an error |
+| M2 The page an editor relied on drops the event, nobody is asked | the same; and when a web page still lists it, it goes off and the editor is asked |
+| M3 A warning ends when the feed that raised it drops the event | the same; a web page read by hand does not publish it again either |
+| M4 New feed address: a return to the first time is not asked | fixed: a new page must say what an editor saw, not what the event was first called |
+| m1 A second, cancelled entry with a similar title | Assel: the same day and one title contains the other: off, and ask. Not when Kiddu already knew the entry as its own event at another time or place |
+| m2 After a feed was off for a day, no reason is shown | fixed; what nobody decided on is back the same morning |
+| m3 Long texts are cut without a word | fixed: untouched texts stay whole, too long ones that are typed are refused |
+| m4 A new name and point leave the old town | fixed: needs the town or the tick, also for an event that had no point. A place from the list brings its town |
+| m5 The old end is only checked for events of one day | fixed: any event with an end, both directions, with a tick |
 
-Proposed: read one feed. Checked in the feeds saved on 28 Dec: all 40 entries of the children's feed are in the whole agenda (254) with the same facts, and
-they are exactly its 40 entries of the type "Infantils". One feed, "type Infantils, or these words in the title", brings the same events, and M1-M3 cannot
-happen. M4: compare a new page with the draft, not with the first version. m1 needs a decision: a second, cancelled entry with a slightly different title.
+Removed, because nothing can reach it any more: the comparison of two feeds, and the rule for a cancellation that one of two feeds drops, with their tests.
+Found while fixing, also fixed: a second entry that was answered is named again while it is listed, and is news when it comes back; a change of address
+the day after an event asked about what was over; a waiting notice was lost when the feed was switched off; a refused event did not say that the town hall
+had dropped it since. Each fix was taken out in a copy to see its test fail.
+Real agenda (`probes/builder-switch.mts`): one feed gives the same as two, 70 public and 3 without a location; after the change of settings every decision stays.
+Own random days (`probes/builder-random.mts`, rewritten for one feed that changes address, is down or switched off): 2,352 days, no broken rule.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).

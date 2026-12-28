@@ -71,7 +71,7 @@ const HEADING = /(?<!\p{L})(?:avís|aviso)(?!\p{L})|(?<!\p{L})(?:avis|atenci[oó
 /** NFKC: the old single letter "\u0140" counts as "l·". */
 const plain = (text: string) => norm(text.normalize('NFKC'));
 export const MENTIONED = `${ASK}the text mentions a cancellation or a change`;
-export const WORDS = `${ASK}its title no longer passes the words this feed is filtered by; is it still for families?`;
+export const WORDS = `${ASK}it no longer passes the filter of this feed (category and words in the title); is it still for families?`;
 export const isCancelled = (title: string) => plain(title).search(CANCELLED) >= 0;
 /** The title an event had before it was cancelled, to find it again when the feed gives no number. */
 export const withoutCancelled = (title: string) => plain(title).replace(CANCELLED, ' ');

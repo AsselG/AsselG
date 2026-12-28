@@ -54,9 +54,10 @@ export default async function Review({ params, searchParams }: { params: Promise
       <AdminNav lang={lang} active="queue" pending={pending.length} />
       {sp.error === 'both' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you typed something new and also chose the source&apos;s version. Do one of both: to publish what you type, choose &quot;The draft&quot;.</p>}
       {sp.error === 'place' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you chose another place in the list and also typed a place, address or coordinates. Do one of both.</p>}
-      {sp.error === 'point' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you changed only a part of the place, and families read the name and follow the map. Choose a known place, change name, address and coordinates together, or tick that they belong together.</p>}
-      {sp.error === 'value' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: something you typed cannot be used. The title cannot be empty, ages go from 0 to 99 (low to high), the price from 0 to 500, the point must be in Catalonia (latitude about 41, longitude about 2), and a booking link starts with https://.</p>}
-      {sp.error === 'end' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you changed the day it starts, but &quot;Ends&quot; is still the old one. Change it too, or leave it empty.</p>}
+      {sp.error === 'point' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you changed only a part of the place, and families read the name and follow the map. Choose a known place, change name, address, town and coordinates together, or tick that they belong together.</p>}
+      {sp.error === 'value' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: something you typed cannot be used. The title cannot be empty, ages go from 0 to 99 (low to high), the price from 0 to 500, the point must be in Catalonia (latitude about 41, longitude about 2), and a booking link starts with http:// or https://.</p>}
+      {sp.error === 'end' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: you changed only one of the days in &quot;Starts&quot; and &quot;Ends&quot;. Change the other one too, leave &quot;Ends&quot; empty, or tick that the other day is still right.</p>}
+      {sp.error === 'long' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: something you typed is too long. At most 120 characters for the title and the address, 80 for the place name, 60 for the town, 300 for the summary and the booking link.</p>}
       {sp.error === 'date' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: an event needs a day on which it starts, and it cannot end before it starts.</p>}
       {sp.error === 'location' && <p className="alert danger" role="alert" data-testid="admin-error">{keeps}This draft needs a location for the map: choose a known place or enter coordinates.</p>}
       {sp.error === 'cancelled' && <p className="alert danger" role="alert" data-testid="admin-error">{keeps || 'Not published: '}Its source says this event is cancelled, or no longer lists it. If you checked with the organiser that it does take place, tick the box and publish.</p>}
@@ -91,6 +92,7 @@ export default async function Review({ params, searchParams }: { params: Promise
           <div className="field"><label htmlFor="summary">Summary (AI, in its own words)</label><textarea id="summary" name="summary" rows={3} defaultValue={firstText(i.description)} /></div>
           <fieldset className="checks"><legend>Themes</legend>{themes.map((t) => <label key={t}><input type="checkbox" name="themes" value={t} defaultChecked={i.themes.includes(t as never)} />{t}</label>)}</fieldset>
           <div className="row whole">{field('start', 'Starts', i.start, 'datetime-local')}{field('end', 'Ends', i.end, 'datetime-local')}</div>
+          {i.end && <label className="check-line"><input type="checkbox" name="endOk" value="yes" /> I changed only the first or only the last day. The other day is still right.</label>}
           <div className="row">{field('ageMin', 'Age from', i.ageMin, 'number')}{field('ageMax', 'Age to', i.ageMax, 'number')}{field('price', 'Price (€, 0 = free)', i.price, 'number')}</div>
           <div className="field"><label htmlFor="indoor">Indoor or outdoor</label><select id="indoor" name="indoor" defaultValue={i.indoor ? 'yes' : 'no'}><option value="yes">Indoor</option><option value="no">Outdoor</option></select></div>
           <div className="field"><label htmlFor="knownPlace">Known place</label>
@@ -100,7 +102,7 @@ export default async function Review({ params, searchParams }: { params: Promise
           </div>
           <div className="row whole">{field('placeName', 'Place name', i.placeName)}{field('address', 'Address', i.address)}{field('town', 'Town', i.town)}</div>
           <div className="row">{field('lat', 'Latitude', i.lat, 'number')}{field('lng', 'Longitude', i.lng, 'number')}</div>
-          {i.lat != null && <label className="check-line"><input type="checkbox" name="placeOk" value="yes" /> I changed only a part of the place. Name, address, town and point on the map belong together.</label>}
+          <label className="check-line"><input type="checkbox" name="placeOk" value="yes" /> I changed only a part of the place. Name, address, town and point on the map belong together.</label>
           {field('bookingUrl', 'Booking link', i.bookingUrl, 'url')}
           {(!!d.cancelledBy?.length || d.status === 'withdrawn') && <label className="check-line"><input type="checkbox" name="confirm" value="yes" /> Its source {d.cancelledBy?.length ? 'says cancelled' : 'no longer lists it'}. I checked with the organiser: it does take place.</label>}
           <div className="answers">

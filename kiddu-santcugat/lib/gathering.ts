@@ -176,8 +176,6 @@ const GROUPS: { key: string; label: string; show: (i: Says, mine?: Says) => stri
   { key: 'price', label: 'Price', show: (i) => (i.price == null ? 'not given' : `€${i.price}`), same: (a, b) => a.price == null || a.price === b.price, take: (a) => ({ price: a.price }) },
   { key: 'age', label: 'Age', show: ages, same: (a, b) => (a.ageMin == null && a.ageMax == null) || (a.ageMin === b.ageMin && a.ageMax === b.ageMax), take: (a) => ({ ageMin: a.ageMin, ageMax: a.ageMax }) },
 ];
-/** Do two sources name the same day, time and place? One that leaves something out does not contradict the other. */
-export const agree = (a: Says, b: Says) => GROUPS.filter((g) => g.key === 'when' || g.key === 'where').every((g) => g.same(a, b) || g.same(b, a));
 export interface Difference { key: string; label: string; mine: string; theirs: { label: string; says: Says; map?: string }[] }
 /** Where the draft (as an editor left it) and its sources say something else now. An editor chooses before publishing. */
 export function differences(d: Draft): Difference[] {
@@ -214,7 +212,7 @@ export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: str
 /** Issues that ask the editor to look again; publishing answers them. */
 export const ASK = 'Check: ';
 
-export const SECOND = 'a second entry with the same title, day and place says "cancelled"';
+export const SECOND = 'a second entry on the same day with the same or a similar title says "cancelled"';
 /** Off the site again: what its texts raise is an open question again, although an editor answered it before. */
 const reopen = (d: Draft) => { d.issues = [...new Set([...d.issues, ...d.sources.flatMap((x) => x.asks ?? []), ...(Object.keys(d.second ?? {}).length ? [ASK + SECOND] : [])])]; };
 

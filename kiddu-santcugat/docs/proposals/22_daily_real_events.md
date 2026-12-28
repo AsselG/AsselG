@@ -24,16 +24,21 @@ pipeline:
 Two fixed numbers in the code are not in config; say so if you want them there: the map splits a numbered pin from zoom 16 (street level),
 and the plan form offers at most 60 days of a long event.
 
-## config/sources.yaml (add the first, replace `osm-playgrounds` with the second)
+## config/sources.yaml (two replacements)
+Replace `ajuntament-infantils-rss` with the first block: **one feed, not two.** The whole agenda holds every event of the children's page with the same facts
+(checked 28 Dec 2026: 40 of 40), in the category "Infantils". Two feeds can contradict each other, so the job reads only one per town; a second one
+that is switched on shows an error on the dashboard. What an editor decided before stays decided: the events keep the town hall's own numbers.
+Replace `osm-playgrounds` with the second block.
 ```yaml
-    - id: ajuntament-families-rss
+    - id: ajuntament-agenda-rss
       name: Ajuntament de Sant Cugat - whole agenda, events for families (RSS)
       type: rss
       url: https://www.santcugat.cat/download/agenda.rss
       enabled: true
-      titles_with: [famili, infant, infantil, nens, canalla, titelles, contes, reis, patge, patgessa, fanalets, trenet, cinema de nadal, una hora de magia]
+      types_with: [Infantils]      # everything of this category
+      titles_with: [famili, infant, infantil, nens, canalla, titelles, contes, reis, patge, patgessa, fanalets, trenet, cinema de nadal, una hora de magia]   # and from the others, these words
       titles_without: [va x tu, va per tu, joves, adults, sorteig, conferencia, xerrada]
-      note: Official feed, checked 2026-12-28. The Three Kings parades, the Royal Page and the family film festival are only here, not in "Infantils".
+      note: Official feed, checked 2026-12-28. robots.txt allowed /download/ on 2026-11-15, and the job checks it every time. The Three Kings parades, the Royal Page and the family film festival are not in "Infantils". Facts plus a link only; no AI.
 
     - id: osm-playgrounds
       name: OpenStreetMap - playgrounds, libraries, museums, indoor play
@@ -78,8 +83,9 @@ Feature: Real events and places, every morning
 ## Decided by Assel, 28 December 2026
 After an editor decides on an event, any change in the town hall's entry takes it off the site and asks the editor again; the review page shows
 both versions; decisions are remembered for months. Events nobody decided on keep following the town hall by themselves, except when the text
-announces a change. When a second entry with the same title, day, time and place says "cancelled", the first one goes off and the editor is asked.
-The title words of a feed decide only which new events come in.
+announces a change. When a second entry on the same day says "cancelled" and one title contains the other ("Contes. Cancel·lat per pluja"), the first one goes off and the
+editor is asked. An entry Kiddu already knew as its own event, at another time or place, only cancels itself: the family films run twice a day.
+One feed per town. The category and the title words of a feed decide only which new events come in.
 
 Public parks, squares and playgrounds are open to everyone, so they show on whatever day a parent picks, even without listed hours. Hours that
 are listed still count, and other places without hours (a library, a museum) show only under "Any time". Optional line for feature 02:

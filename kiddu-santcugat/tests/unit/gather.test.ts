@@ -20,7 +20,7 @@ const { deleteItem, getDraft, listDrafts, listItems, saveDraft, unpublish } = aw
 const { store } = await import('../../lib/store');
 
 interface Ev { title: string; day?: string; hora?: string; lloc?: string; x?: string; y?: string; desc?: string; tipus?: string }
-let kids: Ev[] = [], town: Ev[] = [], osm: unknown[] = [], down = false, osmDown = false, osmReads = 0;
+let kids: Ev[] = [], osm: unknown[] = [], down = false, osmDown = false, osmReads = 0;
 const rss = (l: Ev[]) => `<?xml version="1.0"?><rss><channel>${l.map((e) => `<item><title><![CDATA[${e.title}]]></title><link>https://example.org/${encodeURIComponent(e.title)}</link><description><![CDATA[${e.desc ?? ''}]]></description><tipus>${e.tipus ?? 'Infantils'}</tipus><datainici>${e.day ?? '05/01/2027'}</datainici><datafi></datafi><hora>${e.hora ?? '11:00'}</hora><lloc><![CDATA[${e.lloc ?? 'Plaça Barcelona'}]]></lloc><x>${e.x ?? '2,0823'}</x><y>${e.y ?? '41,469'}</y></item>`).join('')}</channel></rss>`;
 const server = http.createServer((req, res) => {
   const p = new URL(req.url!, 'http://x').pathname;
@@ -28,14 +28,13 @@ const server = http.createServer((req, res) => {
   if (down) { res.statusCode = 503; return res.end(); }
   if (p === '/osm' && osmDown) return void req.socket.destroy();
   if (p === '/osm') { osmReads++; res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ elements: osm })); }
-  res.setHeader('content-type', 'text/xml'); res.end(rss(p === '/kids' ? kids : town));
+  res.setHeader('content-type', 'text/xml'); res.end(rss(kids));
 });
 beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, r));
   const at = `http://localhost:${(server.address() as AddressInfo).port}`;
   writeFileSync(process.env.KIDDU_SOURCES_PATH!, JSON.stringify({ areas: { 'sant-cugat': [
     { id: 'kids', type: 'rss', url: `${at}/kids`, enabled: true },
-    { id: 'town', type: 'rss', url: `${at}/town`, enabled: true, titles_with: ['famili', 'reis', 'infantil'], titles_without: ['va x tu'] },
     { id: 'page', type: 'web', url: `${at}/page`, enabled: true },
     { id: 'osm', type: 'overpass', url: `${at}/osm`, enabled: true, refresh_days: 7 },
   ] } }));
@@ -43,7 +42,7 @@ beforeAll(async () => {
 afterAll(() => { server.close(); rmSync(dir, { recursive: true, force: true }); });
 beforeEach(async () => {
   for (const k of await store().list('')) await store().del(k);
-  kids = []; town = []; osm = []; down = false; osmDown = false; osmReads = 0; allow(true);
+  kids = []; osm = []; down = false; osmDown = false; osmReads = 0; allow(true);
 });
 const run = (now = '2026-12-28T04:00') => runPipeline({ area: 'sant-cugat', ai: false, now });
 const shown = async () => (await listItems()).filter((i) => i.type === 'event' || !i.sourceUrl.includes('openstreetmap')).map((i) => i.title.ca).sort();
@@ -68,13 +67,6 @@ describe('events from the town hall', () => {
     kids = [{ title: 'Amb mapa', lloc: 'Teatre Nou' }, { title: 'Sense mapa', lloc: 'Teatre Nou', x: '', y: '' }];
     await run();
     expect(await shown()).toEqual(['Amb mapa', 'Sense mapa']);
-  });
-  it('from the whole agenda count only when the title is for families', async () => {
-    town = [{ title: "Cavalcada dels Reis d'Orient" }, { title: 'Jazz per a adults' }, { title: 'Va x Tu infantil' }, { title: 'Els unifamiliars, a debat' }];
-    kids = [{ title: "Cavalcada dels Reis d'Orient" }];
-    await run();
-    expect(await shown()).toEqual(["Cavalcada dels Reis d'Orient"]);
-    expect((await listItems())[0].sources).toHaveLength(2);
   });
   it('disappear when the town hall takes them off or cancels them, and come back if it changes its mind', async () => {
     kids = [...many(6), { title: 'Contes' }, { title: 'Circ' }];

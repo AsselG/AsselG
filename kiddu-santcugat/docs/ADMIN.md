@@ -17,21 +17,22 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
    3. *Decisions are remembered* for months after the event is over (`pipeline.keep_decisions_days`, 180), because a postponed event often gets its new date late. What an editor refused or took off never comes back by itself.
 
    And:
-   - *Cancelled or postponed in the title:* off the site at once, however many there are. Only the page that said so can take it back. If a page drops it while another lists it as usual, the editor is asked.
-   - *Gone from the feed:* taken off, and back if it is listed again. If most of a feed disappears at once that is a fault: nothing is taken off and the source shows an error.
+   - *Cancelled or postponed in the title:* off the site at once, however many there are. Only the page that said so can take it back.
+   - *Gone from the feed:* taken off, and back if it is listed again. If most of a feed disappears at once that is a fault: nothing is taken off and the source shows an error. If a web page still lists it, it goes off too and the editor is asked.
    - *Both are under "Taken off by the source"* in the queue. If the organiser tells you it does take place, tick the box and publish. It stays until the source says something new.
-   - *Its source was switched off:* its events go to the queue once, because nobody would notice a cancellation. What the editor then publishes stays.
+   - *Its source was switched off:* its events go to the queue once, because nobody would notice a cancellation. What the editor then publishes stays. When the source is switched on again, what an editor had published waits with a note; the rest comes back by itself.
    - *A review page left open:* if the event changed meanwhile, nothing is saved. A button pressed while the job runs wins over the job.
-   - *A second entry says "cancelled"* while the first (same title, day, time and place) is still listed: the first goes off and the editor is asked, once (Assel, 28 Dec 2026).
-   - *The words in `config/sources.yaml`* (`titles_with`, `titles_without`) decide which **new** events come in. An event Kiddu already knows is always read. If its new title no longer passes and no other feed lists it, the editor is asked. To drop one that is already in, reject it.
+   - *A second entry says "cancelled"* while the first is still listed: when the day is the same and one title contains the other, the first goes off and the editor is asked, once (Assel, 28 Dec 2026). An entry Kiddu already knew as its own event, at another time or place, only cancels itself.
+   - *The filter in `config/sources.yaml`* (`types_with`, `titles_with`, `titles_without`) decides which **new** events come in. An event Kiddu already knows is always read. If it no longer passes, the editor is asked. To drop one that is already in, reject it.
    - *Only the text changed:* the new part is highlighted under "Source text", and what disappeared is listed below it.
    - *Several warnings* are all listed, also ones answered before the event came back to the queue. One never hides another.
-   - *Two feeds that name another day, time or place* for an event nobody decided on: it goes to the editor until they agree.
-   - *A feed that is no longer read* (switched off, deleted, another address) is not shown as "the source now". When no other feed lists the event, the page says so.
+   - *One feed per town* (Assel, 28 Dec 2026). Two feeds can contradict each other, so only the first `type: rss` source that is switched on is read; a second one shows an error on the dashboard. To change the feed, replace its address: decisions stay, and only what is different from what the editor saw is asked.
+   - *A feed that is no longer read* (switched off, deleted, another address) is not shown as "the source now". The page says so until the event is read again.
    - *Two entries with the same title, time and place* are two events. If the editor refused the first, the second is refused too.
    On the review page:
-   - *Name, address, town and point are one place.* Whoever changes only a part of it is asked to tick that they belong together. Or choose a known place, or change them all.
-   - *What cannot be used is refused*, not dropped: ages 0 to 99, price 0 to 500, a point outside Catalonia, a link without https://, an empty title.
+   - *Name, address, town and point are one place.* Whoever changes only a part of it, or adds a point by hand, is asked to tick that they belong together. Or choose a known place (it brings its address and town), or change them all.
+   - *What cannot be used is refused*, not dropped: ages 0 to 99, price 0 to 500, a point outside Catalonia, a link without http:// or https://, an empty title, a text that is too long. A long text from the source that nobody touches stays whole.
+   - *A new first day beside the old last day*, or the other way round, needs a tick that the other day is still right.
    - *Choose or type, not both:* if you pick "The source now" and also type something else in the same field, or pick a place in the list and also type one, nothing is saved and the page says why.
    - *An event* needs a starting day and cannot end before it starts.
 7. **Publishing:** with `publishing.auto_publish: false` (pilot default) everything waits in the review queue. With it on, only drafts with confidence ≥ `auto_publish_min_confidence`, no issues and a known place publish themselves (marked "auto"). What an editor changed is never overwritten, and what an editor took off never comes back by itself.
@@ -42,7 +43,7 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
 
 ## Three kinds of sources
 - **Official structured feeds (`type: rss`)**, e.g. the town hall's children's agenda feed: date, time, venue and map coordinates are used as given. **No AI, no cost, no key needed.** Age and price are read from the description with fixed patterns; themes are guessed from keywords (check them in the review queue). The town hall's own description text is not copied: families see the facts and a link to the official page.
-- `titles_with` / `titles_without` on a feed: only events whose title has a word starting with one of these, or with none of these. For feeds that are not only for families.
+- For a feed that is not only for families: `types_with` lets in every event of these categories; `titles_with` / `titles_without` let in other events whose title has a word starting with one of these, and none of those.
 - **OpenStreetMap (`type: overpass`)**: playgrounds in named parks and squares, libraries, museums, indoor play. A playground takes the name of the park around it; without a name it is left out. Opening hours only when they are simple to read; otherwise "not specified". ODbL: every place links to its map page and shows the credit. The public service refuses some servers, so until it has answered once the job uses the checked-in copy `data/osm-extract.json`, shown with the copy's own date. Refresh it with `scripts/osm_extract.py` every month or two: after 30 days families see "may be out of date", after 90 the places are hidden (config `freshness`).
 - **Web pages (`type: web`)**: the AI extracts events and our checks verify every fact against the page. Needs `ANTHROPIC_API_KEY`.
 

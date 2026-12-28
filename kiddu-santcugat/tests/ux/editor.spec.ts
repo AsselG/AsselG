@@ -15,6 +15,8 @@ const open = async (page: Page, id: string) => {
   await page.goto(`/en/admin/queue/${id}`);
 };
 
+test.use({ actionTimeout: 15_000, navigationTimeout: 20_000 }); // a refused button fails in seconds, not when the whole test times out
+
 test('a page opened before the source changed does not publish the old facts', async ({ page }) => {
   const id = `old${Date.now()}`; put(draft(id)); await open(page, id);
   put(draft(id, {}, '2027-01-05T17:00')); // the morning job
@@ -79,6 +81,8 @@ test('the place the editor types is the place that is published (M1)', async ({ 
   await page.locator('#placeName').fill('Teatre Nou'); await publish(page);
   await expect(page.getByTestId('admin-error'), 'the point is still the old one').toContainText('belong together'); expect(isPublic(id)).toBe(false);
   await page.locator('#placeName').fill('Teatre Nou'); await page.locator('#address').fill('Carrer Nou 1'); await page.locator('#lat').fill('41.47'); await page.locator('#lng').fill('2.06');
+  await publish(page); await expect(page.getByTestId('admin-error'), 'the town is still the old one (round 12, m4)').toContainText('belong together'); expect(isPublic(id)).toBe(false);
+  await page.locator('#placeName').fill('Teatre Nou'); await page.locator('#address').fill('Carrer Nou 1'); await page.locator('#lat').fill('41.47'); await page.locator('#lng').fill('2.06'); await page.getByLabel(/belong together/).check();
   await publish(page); await page.waitForURL(/\/admin\/queue$/);
   expect(item(id)).toMatchObject({ placeName: 'Teatre Nou', address: 'Carrer Nou 1', lat: 41.47, lng: 2.06 });
 });
@@ -154,6 +158,7 @@ test('what cannot be used is refused, not dropped (m2)', async ({ page }) => {
 test('a new day for the start does not stretch the event to the old end', async ({ page }) => {
   const id = `en${Date.now()}`, d = draft(id); (d.item as Record<string, unknown>).end = '2027-01-05T13:00'; put({ ...d, sources: [{ ...d.sources[0], says: undefined }] }); await open(page, id);
   await page.locator('#start').fill('2027-01-04T17:00'); await said(page, id, 'Ends');
+  await page.locator('#end').fill('2027-01-06T13:00'); await said(page, id, 'Ends'); // the other way round
   await page.locator('#start').fill('2027-01-04T17:00'); await page.locator('#end').fill(''); await publish(page); await page.waitForURL(/\/admin\/queue$/); expect(item(id).start).toBe('2027-01-04T17:00');
 });
 
@@ -166,6 +171,36 @@ test('on a phone the day, the time and the place can be read whole', async ({ pa
   await page.setViewportSize({ width: 320, height: 760 }); const id = `ph${Date.now()}`; put(draft(id)); await open(page, id);
   for (const f of ['#start', '#end', '#placeName', '#address']) expect((await page.locator(f).boundingBox())!.width, f).toBeGreaterThan(230);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+/** Independent review round 12. */
+test('a long text from the source stays whole, a too long one that is typed is refused (m3)', async ({ page }) => {
+  const id = `lo${Date.now()}`, d = draft(id), long = 'Sala infantil de la Biblioteca Central Gabriel Ferrater, a la plaça de la Vila, edifici nou de la segona planta', title = `Contes ${'molt '.repeat(28)}llargs`, link = `https://example.org/${'a'.repeat(320)}`;
+  Object.assign(d.item, { placeName: long, address: `${long}, ${long}`, title: { ca: title }, bookingUrl: link }); put({ ...d, sources: [{ ...d.sources[0], says: undefined }] }); await open(page, id);
+  await publish(page); await page.waitForURL(/\/admin\/queue$/); expect(item(id)).toMatchObject({ placeName: long, address: `${long}, ${long}`, title: { ca: title }, bookingUrl: link });
+  const two = `lt${Date.now()}`; put(draft(two)); await open(page, two);
+  for (const [f, v] of [['#title', 'x'.repeat(121)], ['#summary', 'x'.repeat(301)], ['#placeName', long], ['#address', 'x'.repeat(121)], ['#town', 'x'.repeat(61)], ['#bookingUrl', link]]) { await page.locator(f).fill(v); await said(page, two, 'too long'); }
+  await page.locator('#reason').fill('x'.repeat(200)); await page.getByRole('button', { name: 'Reject' }).click(); await page.waitForURL(/\/admin\/queue$/);
+});
+
+test('a new name and point beside the old town is questioned, also when it had no point (m4)', async ({ page }) => {
+  const id = `to${Date.now()}`; put(draft(id)); await open(page, id);
+  await page.locator('#placeName').fill('Teatre La Sala'); await page.locator('#lat').fill('41.49'); await page.locator('#lng').fill('2.03'); await said(page, id, 'belong together');
+  await page.locator('#placeName').fill('Teatre La Sala'); await page.locator('#lat').fill('41.49'); await page.locator('#lng').fill('2.03'); await page.locator('#town').fill('Rubí'); await publish(page); await page.waitForURL(/\/admin\/queue$/); expect(item(id).town).toBe('Rubí');
+  const none = `tn${Date.now()}`, d = draft(none); Object.assign(d.item, { lat: null, lng: null }); put({ ...d, sources: [{ ...d.sources[0], says: undefined }] }); await open(page, none);
+  await page.locator('#lat').fill('41.49'); await page.locator('#lng').fill('2.03'); await said(page, none, 'belong together');
+  await page.locator('#lat').fill('41.49'); await page.locator('#lng').fill('2.03'); await belongs(page).check(); await publish(page); await page.waitForURL(/\/admin\/queue$/); expect(item(none)).toMatchObject({ lat: 41.49, lng: 2.03 });
+});
+
+test('a known place from the list brings its town', async ({ page }) => {
+  const id = `kt${Date.now()}`, d = draft(id); Object.assign(d.item, { town: 'Rubí' }); put({ ...d, sources: [{ ...d.sources[0], says: undefined }] }); await open(page, id);
+  await page.locator('#knownPlace').selectOption(known[2].id); await publish(page); await page.waitForURL(/\/admin\/queue$/); expect(item(id)).toMatchObject({ placeName: known[2].name, town: 'Sant Cugat del Vallès' });
+});
+
+test('a new first day beside the old end is questioned for any event with an end (m5)', async ({ page }) => {
+  const id = `mu${Date.now()}`, d = draft(id, {}, '2027-01-05T22:00'); Object.assign(d.item, { end: '2027-01-06T01:00' }); put({ ...d, sources: [{ ...d.sources[0], says: undefined }] }); await open(page, id);
+  await page.locator('#start').fill('2027-01-04T22:00'); await said(page, id, 'Ends');
+  await page.locator('#start').fill('2027-01-04T22:00'); await page.getByLabel(/other day is still right/).check(); await publish(page); await page.waitForURL(/\/admin\/queue$/); expect(item(id)).toMatchObject({ start: '2027-01-04T22:00', end: '2027-01-06T01:00' });
 });
 
 test('no plan for an event that is over', async ({ page, baseURL }) => {
