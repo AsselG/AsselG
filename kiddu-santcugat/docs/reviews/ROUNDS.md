@@ -138,6 +138,14 @@ While fixing, the reviewer's random days showed one new fault of mine (refused, 
 Then 1,000 random days with overlapping runs and clicks: no broken rule.
 Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/editor.spec.ts`, `tests/ux/plan.spec.ts`.
 
+## Round 9: ffa7d47 not cleared, nothing deployed
+28 Dec 2026, `ac2ecaa..ffa7d47`: 0 BLOCKER, 5 MAJOR, 7 MINOR; gate green. Reproduced here with the reviewer's probes: M1-M5, m1-m6.
+m7 (number pins overlap in the first view) not rerun. No fix started; Assel decides.
+M1 the review page fills in the old time when asked again; M2 no time in the feed, taken off on the last evening; M3 decision forgotten after a
+postponement without a new date; M4 switching off the only source asks nobody; M5 changes announced in other words.
+Proposed: fewer special cases. Any change in the town hall's entry after a decision asks again, the review page shows the town hall's values
+next to the editor's, and decisions are kept for months.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
