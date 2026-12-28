@@ -114,6 +114,11 @@ public; what changed while the job ran is left alone.** Tests: `tests/unit/after
 | N4 Shared pins far from their point | fixed: one pin with a number until zoomed in |
 | N5 Values in the code | read from config when present; lines proposed in docs/proposals/22 |
 
+## Round 8: ac2ecaa not cleared, nothing deployed
+28 Dec 2026, `b55b1e9..ac2ecaa`: 0 BLOCKER, 3 MAJOR, 9 MINOR. Reproduced here with the reviewer's probes: M1-M3, m2, m3, m5-m8. m1: feature 17
+run 3 times with 2 workers, 5 of 12 failed. m4 and m9 not rerun. No fix started; Assel decides.
+The three MAJORs share one cause: **an editor's decision is not tied to what the source said when they decided.**
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
