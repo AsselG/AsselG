@@ -117,7 +117,7 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
 
       <section className="panel" id="reply" data-testid="party-form">
         <h2>{t(lang, 'partyReply')}</h2>
-        <AnswerCheck formId="party-answer" initial={err} messages={messages} notSent={t(lang, 'partyNotSent')} />
+        <AnswerCheck formId="party-answer" initial={err} messages={messages} notSent={t(lang, 'partyNotSent')} filledFor={shown?.id} />
         <form method="post" action={`/api/party/${p.id}/answer`} id="party-answer" className="form">
           <input type="hidden" name="lang" value={lang} />
           <div className="field">
@@ -162,10 +162,12 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
           </details>
           <div className="row party-pair">
             <div className="field"><label htmlFor="pa">{t(lang, 'partyAdults')}</label>
-              <input id="pa" name="adults" type="number" min={0} max={4} defaultValue={own ? own.adults : shown ? '' : 0} inputMode="numeric" />
-              {shown && !own && <span className="help" data-testid="party-adults-keep">{t(lang, 'partyAdultsKeep')}</span>}</div>
+              <input id="pa" name="adults" type="number" min={0} max={4} inputMode="numeric" aria-describedby="pa-help" />
+              {/* Private: never filled in, not even for the phone that answered last (anyone can become that phone). */}
+              <span className="help" id="pa-help" data-testid="party-adults-keep">{t(lang, 'partyAdultsKeep')}</span></div>
             <div className="field"><label htmlFor="pp">{t(lang, 'partyParent')}</label>
-              <input id="pp" name="parent" type="text" maxLength={30} autoComplete="given-name" /></div>
+              <input id="pp" name="parent" type="text" maxLength={30} autoComplete="given-name" aria-describedby="pp-help" />
+              <span className="help" id="pp-help" data-testid="party-name-help">{t(lang, 'partyParentHelp')}</span></div>
           </div>
           <div className="field">
             <label htmlFor="pnote">{t(lang, 'partyNote')}</label>

@@ -30,7 +30,54 @@ async function answerAsMum(p: Page) {
   await expect(p.getByTestId('party-thanks')).toContainText('Pau is on the list');
 }
 
-test('a phone with a cookie from the earlier version changes the food and loses nothing', async ({ browser, baseURL }) => {
+/** Review round 5, M1 and M2: the number of adults is for the host only, and nobody erases it without meaning to. */
+test('the number of adults is never shown to a guest, and a form left alone does not change it', async ({ browser, baseURL }) => {
+  const mum = await newPhone(browser, baseURL!), dad = await newPhone(browser, baseURL!), stranger = await newPhone(browser, baseURL!);
+  await answerAsMum(mum);
+  const adults = (p: Page) => p.locator('input[name="adults"]');
+  await expect(adults(mum), 'not even to the phone that answered').toHaveValue('');
+  // A stranger opens the filled form, taps Send without typing, and looks at what comes back.
+  await stranger.goto(`${party}?g=${pau}`);
+  await stranger.getByTestId('party-send').click();
+  await expect(stranger.getByTestId('party-thanks')).toBeVisible();
+  await expect(adults(stranger)).toHaveValue('');
+  // The other parent, first visit, own phone, does not touch the field.
+  await dad.goto(party);
+  await expect(adults(dad)).toHaveValue('');
+  await expect(dad.getByTestId('party-adults-keep')).toBeVisible();
+  await dad.getByTestId('party-child').selectOption(pau);
+  await dad.getByRole('radio', { name: "Yes, we'll be there" }).check();
+  await dad.getByTestId('party-food').selectOption('Pasta');
+  await dad.getByTestId('party-send').click();
+  await expect(dad.getByTestId('party-thanks')).toBeVisible();
+  const cells = async () => { await hostRow(); return host.locator('[data-testid="host-guest"][data-child="Pau"] td').allInnerTexts(); };
+  expect((await cells())[4]).toBe('2');
+  await adults(dad).fill('0');
+  await dad.getByTestId('party-send').click();
+  await expect(dad.getByTestId('party-thanks')).toBeVisible();
+  expect((await cells())[4]).toBe('0');
+});
+
+/** Review round 5, m2: one phone answering for two invited children. */
+test('choosing another child empties the answers of the first one and keeps the note being written', async ({ browser, baseURL }) => {
+  const aunt = await newPhone(browser, baseURL!);
+  await answerAsMum(aunt);
+  await aunt.getByTestId('party-note').fill('Arrives late');
+  await aunt.getByTestId('party-child').selectOption({ label: 'Jan' });
+  await expect(aunt.getByTestId('party-food')).toHaveValue('');
+  await expect(aunt.getByTestId('party-sibling-name').first()).toHaveValue('');
+  await expect(aunt.getByRole('radio', { name: "Yes, we'll be there" })).not.toBeChecked();
+  await expect(aunt.getByTestId('party-note')).toHaveValue('Arrives late');
+  // Back to the first child: the emptied sister must not count as taken out.
+  await aunt.getByTestId('party-child').selectOption(pau);
+  await aunt.getByRole('radio', { name: "Yes, we'll be there" }).check();
+  await aunt.getByTestId('party-food').selectOption('Pizza');
+  await aunt.getByTestId('party-send').click();
+  await expect(aunt.getByTestId('party-thanks')).toBeVisible();
+  expect(await hostRow()).toContain('Ona (Pasta)');
+});
+
+test('a phone with a cookie from the earlier version changes the food: only the name has to be written again, and the form says so', async ({ browser, baseURL }) => {
   const mum = await newPhone(browser, baseURL!);
   await answerAsMum(mum);
   // The deployed version's cookie: the child's id with a signature this version does not accept.
@@ -39,6 +86,7 @@ test('a phone with a cookie from the earlier version changes the food and loses 
   await expect(mum.getByTestId('party-sibling-name').first()).toHaveValue('Ona');
   await expect(mum.locator('input[name="adults"]')).toHaveValue('');
   await expect(mum.getByTestId('party-adults-keep')).toBeVisible();
+  await expect(mum.getByTestId('party-name-help')).toBeVisible();
   await expect(mum.getByTestId('party-note-clear')).toHaveCount(0);
   expect(await mum.content()).not.toContain('Nut allergy');
   await mum.getByTestId('party-food').selectOption('Pasta');
@@ -46,6 +94,7 @@ test('a phone with a cookie from the earlier version changes the food and loses 
   await expect(mum.getByTestId('party-thanks')).toBeVisible();
   const row = await hostRow();
   for (const x of ['Pasta', 'Ona (Pasta)', 'Nut allergy', '2']) expect(row).toContain(x);
+  expect(row, 'the name was left empty').not.toContain('Marta');
   // The family can still take the sister out, because the form shows her.
   await mum.getByTestId('party-sibling-name').first().fill('');
   await mum.getByTestId('party-sibling-food').first().selectOption('');

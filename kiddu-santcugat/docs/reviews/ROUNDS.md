@@ -12,6 +12,7 @@ is Assel's decision. Where a row says "proposed", she hasn't decided it yet.
 | 2 | 2026-12-22 | session_01Q95RvQvZdpwnRP8pdr4rht | 0a2643f..d2e94aa, plus 908d978, c90df60, 764e011 | branch `claude/independent-review-2026-12-22` | 908d978 safe; MAJORs open (see below) |
 | 3 | 2026-12-28 | session_01Q95RvS5rFpz4Ej27KMvQfR | 0a2643f..0d72b38 | branch `claude/independent-review-2026-12-28` (e2848a8) | FIX BEFORE REMINDING FAMILIES: 0 BLOCKER, 1 MAJOR, 7 MINOR |
 | 4 | 2026-12-28 | session_01Q95RvTYh4ysL6u6yQsop7k | 0d72b38..d4fc84d | branch `claude/independent-review-2026-12-28-round4` (7d796b2) | d4fc84d FIX BEFORE DEPLOY, live page FIX BEFORE NEXT SHARE: 1 BLOCKER, 1 MAJOR, 7 MINOR |
+| 5 | 2026-12-28 | session_01Q95RvPrJsXdfWJ88wWvF86 | d4fc84d..586cc01 | branch `claude/independent-review-2026-12-28-round5` (2cfbc67) | not safe to deploy: 0 BLOCKER, 2 MAJOR, 3 MINOR |
 
 ## Round 1: what happened to each finding
 | Finding | Outcome |
@@ -72,7 +73,19 @@ Assel asked on 28 Dec to fix all of them. B1 was the third leak around the same 
 | m6 Sideways photo on the phone not tested | fixed: browser test on the file the form sends |
 | m7 New limits not in config | read from config when the lines exist (see below) |
 
+## Round 5: what happened to each finding
+Assel asked on 28 Dec to fix all of them. M1 and M2 are one mechanism: the adults field sometimes showed a stored value and
+sometimes a made-up 0. The rule now: **the public form never contains a private value or a made-up one; empty means "not said"**.
+| Finding | Outcome |
+|---|---|
+| M1 Anyone could read how many adults a family brings (MAJOR) | fixed: the field starts empty for everyone, the phone that answered last included |
+| M2 A second parent's untouched 0 erased the number (MAJOR) | fixed by the same change; browser test with fresh phones |
+| m1 Parent's name lost for families coming back after the deploy | the form says to write it each time. The name is not kept for an old cookie, because that cookie proves nothing (round 3 m1). The test's title and check were corrected |
+| m2 Switching to another child carried the first child's answer over | fixed: those answers are emptied, the note being written stays (needs JavaScript) |
+| m3 Privacy page left out adults, classes and a useful contact | adults and classes added in three languages. The contact waits for Assel |
+
 ## Waiting for Assel
+- `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
 - Round 1 #6: telling the host when another phone changed an answer needs a new stored field, so not before the freeze ends.
 - Round 1 #9: limits belong in `config/site.yaml`, which only Assel changes. Proposed lines under `parties:`, with today's values:
