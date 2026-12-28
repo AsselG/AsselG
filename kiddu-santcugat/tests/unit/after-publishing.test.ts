@@ -143,6 +143,25 @@ describe('the editor has the last word', () => {
     expect(await on('Circ')).toEqual(['2027-01-05T18:00']); expect((await draftOf('Circ')).item.start).toBe('2027-01-05T18:00');
     await run(D3); expect(await on('Contes')).toEqual([]); expect(await on('Circ')).toEqual(['2027-01-05T18:00']);
   });
+  it.each(['draft:', 'catalogue:items'])('when they publish while a run is still reading the store (right after it read %s)', async (key) => {
+    allow(false); kids = [{ title: 'Contes' }]; await run();
+    const d = await draftOf('Contes'), st = store(), get = st.get.bind(st);
+    let armed = true;
+    st.get = (async (k: string) => {
+      const v = await get(k);
+      if (armed && k.startsWith(key)) { armed = false; await publishDraft({ ...d, edited: true }, 'editor', D2); }
+      return v;
+    }) as typeof st.get;
+    try { await runPipeline({ area: 'sant-cugat', ai: false, now: D2, types: ['overpass'] }); } finally { st.get = get; } // a run that has nothing to do with this event
+    expect(armed).toBe(false);
+    expect(await on('Contes')).toHaveLength(1); expect((await draftOf('Contes')).status).toBe('published');
+  });
+  it('a published event missing from the site is put back', async () => {
+    kids = [{ title: 'Contes' }]; await run();
+    const d = await draftOf('Contes'); await publishDraft({ ...d, edited: true }, 'editor', D2);
+    await (await import('../../lib/gathering')).deleteItem(`s-${d.id}`); // a run or a click that stopped half-way
+    await run(D2); expect(await on('Contes')).toHaveLength(1);
+  });
   it('a rejected event is never public (M6)', async () => {
     kids = [{ title: 'Contes' }]; await run();
     const d = await draftOf('Contes');

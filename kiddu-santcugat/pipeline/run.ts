@@ -97,8 +97,9 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
 
   // What the store holds, read once. Changes are kept here and written by save().
   const today = started.slice(0, 10);
-  const drafts = new Map((await listDrafts()).map((d) => [d.id, d]));
+  // Items first: publishing writes the draft before the item, so an item seen here has its decision in the drafts read after it.
   const items = new Map((await listItems()).map((i) => [i.id, i]));
+  const drafts = new Map((await listDrafts()).map((d) => [d.id, d]));
   const draftWas = new Map([...drafts].map(([id, d]) => [id, JSON.stringify(d)])), itemWas = new Map([...items].map(([id, i]) => [id, JSON.stringify(i)]));
   const changedDrafts = new Set<string>(), put = new Map<string, Item>(), remove = new Set<string>();
   const keepDraft = (d: Draft) => { drafts.set(d.id, d); changedDrafts.add(d.id); };
@@ -295,7 +296,7 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
         // Untouched by an editor: day, time, price or link follow the source. Otherwise only "checked today".
         if (d.origin === 'auto' && fine(d)) keepItem(itemOf(d, 'auto', started));
         else if (d.origin === 'auto' && structured) askEditor(d);
-        else if (it) keepItem({ ...it, lastChecked: v.item.lastChecked, sources: d.sources.map((x) => x.url) });
+        else if (it || d.item.lat != null) keepItem({ ...(it ?? itemOf(d, d.origin ?? 'editor', started)), lastChecked: v.item.lastChecked, sources: d.sources.map((x) => x.url) }); // missing: a click that stopped half-way
         continue;
       }
       d.updatedAt = started; d.runId = run.runId;
