@@ -24,6 +24,9 @@ export interface SiteConfig {
     user_agent: string; request_delay_ms: number; timeout_ms: number; max_page_chars: number;
     extraction_effort: 'low' | 'medium' | 'high'; eur_per_usd: number;
     prices_usd_per_million_tokens: Record<string, { input: number; output: number }>;
+    /** Optional (docs/proposals/22): a feed that loses at least this many events, and more than this share, at once is broken. */
+    missing_guard_min?: number; missing_guard_share?: number;
+    playground_near_km?: number; same_place_km?: number;
   };
 }
 export interface Area { name: string; centre: [number, number]; radius_km?: number; includes?: string[]; nearby?: string[] }

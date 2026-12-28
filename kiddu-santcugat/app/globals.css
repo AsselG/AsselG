@@ -170,6 +170,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .leaflet-control-zoom { border: 0 !important; box-shadow: var(--shadow) !important; border-radius: 14px !important; overflow: hidden; }
 .leaflet-control-zoom a { width: 36px !important; height: 36px !important; line-height: 36px !important; }
 .pin { position: relative; width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 60%, #fff), var(--c) 70%); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--c-soft), 0 6px 14px -4px color-mix(in srgb, var(--c) 70%, #000); transition: transform .2s cubic-bezier(.3,1.6,.5,1); }
+.pin.many { width: 36px; height: 36px; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #0d1124; background: #fff; border-color: var(--c); }
 .pin:hover { transform: scale(1.15); }
 .pin.selected { transform: scale(1.45); box-shadow: 0 0 0 4px var(--c-soft), 0 0 0 7px color-mix(in srgb, var(--c) 45%, transparent), 0 10px 22px -6px color-mix(in srgb, var(--c) 80%, #000); }
 .pin.selected::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 2px solid var(--c); animation: ring 1.6s ease-out infinite; }

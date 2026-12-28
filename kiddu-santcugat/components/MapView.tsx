@@ -1,8 +1,11 @@
 'use client';
-import { spread } from '@/lib/spread';
+import { useState } from 'react';
+import { atOnePoint, spread, SPREAD_FROM_ZOOM } from '@/lib/spread';
+import { t } from '@/lib/i18n';
+import type { Lang } from '@/lib/types';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { MapContainer, Marker, TileLayer, CircleMarker } from 'react-leaflet';
+import { MapContainer, Marker, TileLayer, CircleMarker, useMap, useMapEvents } from 'react-leaflet';
 import type { CardView } from '@/lib/view';
 
 interface Props {
@@ -36,23 +39,47 @@ function planIcon(title: string) {
   });
 }
 
-export default function MapView({ center, me, cards, selected, onSelect, plans, lang }: Props) {
+function groupIcon(group: CardView[], selected: boolean, label: string) {
+  return L.divIcon({
+    className: '',
+    html: `<div class="pin many t-${group[0].themes[0]}${selected ? ' selected' : ''}" data-testid="pin-group" aria-label="${esc(label)}">${group.length}</div>`,
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+  });
+}
+
+function Pins({ cards, selected, onSelect, lang }: Pick<Props, 'cards' | 'selected' | 'onSelect' | 'lang'>) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
   const offsets = spread(cards);
+  return atOnePoint(cards).map((g) => (g.length > 1 && zoom < SPREAD_FROM_ZOOM ? (
+    <Marker
+      key={`group-${g[0].id}-${g.length}-${g.some((c) => c.id === selected)}`}
+      position={[g[0].lat, g[0].lng]}
+      icon={groupIcon(g, g.some((c) => c.id === selected), t(lang as Lang, 'pinGroup', { n: g.length }))}
+      zIndexOffset={800 + g.length} // above single pins, the biggest on top
+      eventHandlers={{ click: () => map.setView([g[0].lat, g[0].lng], SPREAD_FROM_ZOOM) }}
+    />
+  ) : g.map((c) => (
+    <Marker
+      key={`${c.id}-${selected === c.id}`}
+      position={[c.lat, c.lng]}
+      icon={icon(c, selected === c.id, offsets.get(c.id)!)}
+      zIndexOffset={selected === c.id ? 1000 : 0}
+      eventHandlers={{ click: () => onSelect(c.id) }}
+    />
+  ))));
+}
+
+export default function MapView({ center, me, cards, selected, onSelect, plans, lang }: Props) {
   return (
     <MapContainer center={center} zoom={12} style={{ height: '100%', width: '100%' }} scrollWheelZoom={false}>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
-      {cards.map((c) => (
-        <Marker
-          key={`${c.id}-${selected === c.id}`}
-          position={[c.lat, c.lng]}
-          icon={icon(c, selected === c.id, offsets.get(c.id)!)}
-          zIndexOffset={selected === c.id ? 1000 : 0}
-          eventHandlers={{ click: () => onSelect(c.id) }}
-        />
-      ))}
+      <Pins cards={cards} selected={selected} onSelect={onSelect} lang={lang} />
       {plans.filter((p) => p.lat != null && p.lng != null).map((p) => (
         <Marker key={`plan-${p.id}`} position={[p.lat!, p.lng!]} icon={planIcon(p.title)} zIndexOffset={900}
           eventHandlers={{ click: () => { window.location.href = `/${lang}/p/${p.id}`; } }} />

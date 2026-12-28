@@ -1,6 +1,6 @@
 import { decodeEntities, htmlToText } from './html';
 import { matchPlace, norm, type Place } from '../lib/places';
-import type { DraftItem } from '../lib/gathering';
+import { ASK, type DraftItem } from '../lib/gathering';
 import type { Theme } from '../lib/types';
 import type { Verified } from './verify';
 
@@ -57,8 +57,15 @@ const themesOf = (title: string, description: string) => (THEME_WORDS.some(([, r
 const OUTDOOR = /^(placa|pl|parc|jardins|carrer|c|avinguda|av|rambla|platja|bosc|camp|passeig|pg)\b/;
 const OUTDOOR_TITLE = /\b(cavalcada|ruta|rutes|passejada|excursio|trenet)\b/;
 
-/** On the title without accents or signs: "CANCEL·LAT" is "cancel lat". */
-const CANCELLED = /\b(cancel l|cancell?a|ajorna[td]|aplaza|suspes|suspend)/;
+/** "Cancelled" or "postponed" in Catalan and Spanish, on text without accents or signs: "CANCEL·LAT" is "cancel lat". Not "suspens" (a thriller). */
+const CANCELLED = /\b(?:s |es )?(?:cancel l|cancell?a|anul l|anull?a|ajorna|aplaza|pospos|pospon|pospues|suspes|suspen\b|suspend)\w*/g;
+/** The town hall announces changes inside the text: "Avís (04/11/2026): L'acte s'anul·la". */
+const NOTICE = /\bavis \d/;
+export const isCancelled = (title: string) => norm(title).search(CANCELLED) >= 0;
+/** The title an event had before it was cancelled, to find it again when the feed gives no number. */
+export const withoutCancelled = (title: string) => norm(title).replace(CANCELLED, ' ');
+/** Day, time and place, and whether the text announces a change. */
+export const factsOf = (v: Verified) => [v.item.start, v.item.end ?? '', norm(v.item.placeName ?? ''), v.issues.some((x) => x.startsWith(ASK))].join('|');
 
 /** Builds a draft from a structured feed item. Facts come from the feed; the town hall's own text is not copied. */
 export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; defaultTown: string }): Verified {
@@ -67,18 +74,20 @@ export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; de
   const title = f.title.replace(/\s+/g, ' ').trim();
   const day = isoDate(f.datainici);
   if (!title || !day) return { item: null as never, evidence: { title: null, date: null, price: null, age: null, place: null }, issues: ['Title or date missing'], confidence: 0, rejectReason: 'bad item' };
-  if (CANCELLED.test(norm(title))) return { item: null as never, evidence: { title, date: null, price: null, age: null, place: null }, issues: ['Cancelled or postponed'], confidence: 0, rejectReason: 'cancelled' };
+  if (isCancelled(title)) return { item: null as never, evidence: { title, date: null, price: null, age: null, place: null }, issues: ['Cancelled or postponed'], confidence: 0, rejectReason: 'cancelled' };
   const [t1, t2] = times(f.hora);
   if (!t1) { issues.push('Time missing'); confidence -= 0.1; }
   const start = `${day}T${t1 ?? '00:00'}`;
-  if (start.slice(0, 10) < ctx.now.slice(0, 10)) return { item: null as never, evidence: { title, date: null, price: null, age: null, place: null }, issues: ['Already happened'], confidence: 0, rejectReason: 'past event' };
   const endDay = isoDate(f.datafi) ?? day;
+  if (endDay < ctx.now.slice(0, 10)) return { item: null as never, evidence: { title, date: null, price: null, age: null, place: null }, issues: ['Already happened'], confidence: 0, rejectReason: 'past event' };
   const end = t2 ? `${endDay}T${t2}` : endDay !== day ? `${endDay}T23:59` : undefined;
   let lat = coord(f.y), lng = coord(f.x);
   if (lat == null || lng == null || lat < 40 || lat > 43 || lng < 0 || lng > 4) { lat = null; lng = null; }
   const place = matchPlace(ctx.places, f.lloc);
   if (lat == null && place) { lat = place.lat; lng = place.lng; }
   if (lat == null) { issues.push('Location unknown: choose a place for the map'); confidence -= 0.25; }
+  const words = norm(`${f.lloc} ${f.description}`);
+  if (words.search(CANCELLED) >= 0 || NOTICE.test(words)) { issues.push(`${ASK}the text mentions a cancellation or a change`); confidence -= 0.25; }
   const ages = agesFrom(f.description);
   const item: DraftItem = {
     id: '', type: 'event', status: 'draft', title: { ca: title }, originalLanguage: 'ca', descriptionAiGenerated: false,

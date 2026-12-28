@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isLang, pick, t, LOCALES } from '@/lib/i18n';
 import { loadCatalogue } from '@/lib/catalogue';
-import { visibleItems } from '@/lib/filters';
+import { eventDays, eventTime, visibleItems } from '@/lib/filters';
 import { filterContext } from '@/lib/server-context';
 import { groupById, memberOf, currentProfile } from '@/lib/session';
 import { profileById } from '@/lib/social';
@@ -24,7 +24,8 @@ export default async function NewPlan({ params, searchParams }: { params: Promis
   const me = await currentProfile();
   const friends = me ? (await Promise.all(me.friendIds.map(profileById))).filter((p): p is Profile => !!p) : [];
   const today = dateOf(ctx.now);
-  const days = Array.from({ length: 15 }, (_, n) => addDays(today, n));
+  const own = item ? eventDays(item, today) : []; // an event: only the days it takes place
+  const days = own.length ? own : Array.from({ length: 15 }, (_, n) => addDays(today, n));
   const fmt = new Intl.DateTimeFormat(LOCALES[lang], { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
   const places = visibleItems(items, {}, ctx).map((v) => v.item).sort((a, b) => pick(a.title, lang, a.originalLanguage).localeCompare(pick(b.title, lang, b.originalLanguage)));
 
@@ -63,7 +64,7 @@ export default async function NewPlan({ params, searchParams }: { params: Promis
           <label htmlFor="day">{t(lang, 'fieldDay')}</label>
           <select id="day" name="date">{days.map((d) => <option key={d} value={d}>{fmt.format(parseNaive(d))}</option>)}</select>
         </div>
-        <div className="field"><label htmlFor="time">{t(lang, 'fieldTime')}</label><input id="time" name="time" type="time" defaultValue="10:00" required /></div>
+        <div className="field"><label htmlFor="time">{t(lang, 'fieldTime')}</label><input id="time" name="time" type="time" defaultValue={own.length ? eventTime(item!) : '10:00'} required /></div>
         <div className="field"><label htmlFor="note">{t(lang, 'fieldNote')}</label><input id="note" name="note" type="text" maxLength={140} placeholder={t(lang, 'notePlaceholder')} /></div>
         {me && !(member && group) && (
           <>

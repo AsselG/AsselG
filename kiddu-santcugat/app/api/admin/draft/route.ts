@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { isAdmin } from '@/lib/admin';
-import { getDraft, publishDraft, PublishError, saveDraft } from '@/lib/gathering';
+import { getDraft, publishDraft, PublishError, rejectDraft, saveDraft } from '@/lib/gathering';
 import { loadPlaces } from '@/lib/places';
 import { pickAllowed, cleanText } from '@/lib/social-logic';
 import { siteConfig } from '@/lib/config';
@@ -25,8 +25,7 @@ export async function POST(req: NextRequest) {
   if (action === 'reject') {
     const reason = cleanText(form.get('reason'), 200);
     if (!reason) return see(req, `${back}?error=reason`);
-    d.status = 'rejected'; d.rejectReason = reason; d.updatedAt = now;
-    await saveDraft(d);
+    await rejectDraft(d, reason, now);
     return see(req, `/${form.lang}/admin/queue`);
   }
 
@@ -55,6 +54,7 @@ export async function POST(req: NextRequest) {
   if (i.lat != null) d.issues = d.issues.filter((x) => !x.startsWith('Location unknown'));
 
   if (action === 'publish') {
+    if (d.cancelledBy) { await saveDraft(d); return see(req, `${back}?error=cancelled`); }
     try { await publishDraft(d, 'editor', now); }
     catch (e) { if (e instanceof PublishError) { await saveDraft(d); return see(req, `${back}?error=location`); } throw e; }
     return see(req, `/${form.lang}/admin/queue`);

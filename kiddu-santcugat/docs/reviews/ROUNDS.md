@@ -94,6 +94,26 @@ The two serious findings (L1, L2) were about the version it replaced. Of the fou
 | N3 Another child, leave, Back, first child again: the sister is removed | open |
 | N4 Changing the child before the scripts load carries the first child's answers over | open |
 
+## Round 7: b55b1e9 not cleared, nothing deployed
+28 Dec 2026, `ef2ea32..b55b1e9`: 0 BLOCKER, 8 MAJOR, 5 MINOR. All 8 reproduced (M1-M6 by failing tests, M7-M8 read in the code). Assel asked
+to fix all 13. The rules now: **an event is its number, not its title; "cancelled" is a message, not a missing event; only published drafts are
+public; what changed while the job ran is left alone.** Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/plan.spec.ts`.
+| Finding | Outcome |
+|---|---|
+| M1 Cancelled events stay when many are cancelled, or another feed is down | fixed: handled before the guard; only the page that cancelled can take it back |
+| M2 Other words, or said in the text or place | fixed: title removes it; text or place ("Avís (date): ...") sends it to the editor |
+| M3 A running event of several days cannot be withdrawn | fixed: counts until its end |
+| M4 A new title undoes the editor's decision | fixed: the feed's number; day, time or place changed after a correction asks the editor. Without a number, title + time + place as before |
+| M5 A click during a run is overwritten | fixed: drafts and items are written only if unchanged since they were read |
+| M6 Reject leaves a public event public | fixed, and each run removes any public item whose draft is not published |
+| M7 A plan does not say its event was withdrawn | fixed, also on the event's own link; the plan shows the event's current time |
+| M8 The plan form proposes today 10:00 | fixed: the event's own days and time, also enforced when sent |
+| N1 Unreadable hours count as open; residents-only and paid playgrounds | fixed: "not specified"; residents-only left out; paid ones are not public spaces |
+| N2 Copy not used when robots.txt is refused too | fixed |
+| N3 Events of a switched-off source are never withdrawn | fixed: those that published themselves go to the queue |
+| N4 Shared pins far from their point | fixed: one pin with a number until zoomed in |
+| N5 Values in the code | read from config when present; lines proposed in docs/proposals/22 |
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").

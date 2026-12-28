@@ -13,6 +13,6 @@ import { runPipeline } from '@/pipeline/run';
 export async function POST(req: NextRequest) {
   if (!(await mayRunJobs(req))) return new NextResponse('Not found', { status: 404 });
   const type = req.nextUrl.searchParams.get('type'), back = req.nextUrl.searchParams.get('back');
-  const run = await runPipeline({ area: siteConfig().area.default, ai: false, now: await now(), types: type ? [type] : undefined });
+  const run = await runPipeline({ area: siteConfig().area.default, ai: false, tidy: true, now: await now(), types: type ? [type] : undefined });
   return isLang(back ?? '') ? see(req, `/${back}/admin`) : NextResponse.json(run);
 }

@@ -11,6 +11,15 @@ catalogue:
   include_demo_data: false      # families see only real events and places
 ```
 
+Optional, with the values used today (they count without these lines too):
+```yaml
+pipeline:
+  missing_guard_min: 5          # a feed that loses at least this many events...
+  missing_guard_share: 0.5      # ...and more than this share at once is broken: nothing is taken off
+  playground_near_km: 0.06      # a playground without a name takes the name of a park this close
+  same_place_km: 0.3            # the same name this close is the same place
+```
+
 ## config/sources.yaml (add the first, replace `osm-playgrounds` with the second)
 ```yaml
     - id: ajuntament-families-rss

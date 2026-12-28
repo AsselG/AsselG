@@ -11,7 +11,13 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
 3. **Extraction:** Claude Haiku 5.5 (config `ai.extraction_model`) returns a strict JSON structure. If the output is broken, the page is retried once with Claude Sonnet 5.5 (`ai.escalation_model`), then given up.
 4. **Our own checks (the AI is never trusted on its word):** every fact must come with a short quote that we find on the page; past events are dropped; impossible ages and prices are dropped; the venue must match a known place (data/places.json) to get map coordinates. The result is a confidence score and a list of issues.
 5. **Dedupe:** the same title + start + place from two websites becomes one draft with two sources. Rejected drafts are remembered and never queued again.
-6. **Taken off at the source:** when an event is no longer in the official feed, or its title says cancelled, it leaves the site the same day ("withdrawn") and comes back if the town hall lists it again. If most of a feed disappears at once, that is treated as a fault: nothing is taken off and the source shows an error.
+6. **After publishing:** an event is recognised by the town hall's own number, so a new title, time or place updates it.
+   - *Cancelled or postponed in the title:* off the site at once, however many there are and whatever another feed says. Only the page that cancelled it can bring it back.
+   - *Mentioned in the text* ("Avís (04/11/2026): l'acte s'anul·la"): off the site and into the queue, for an editor to read.
+   - *Gone from the feed without a word:* withdrawn, and back if it is listed again. If most of a feed disappears at once that is a fault: nothing is taken off and the source shows an error.
+   - *Corrected by an editor:* the correction stays. If the day, time or place later changes at the source, it leaves the site and the editor is asked again.
+   - *Removed or rejected by an editor:* it never comes back by itself. A button pressed while the job runs wins over the job.
+   - *Its source was switched off:* events that published themselves go to the queue.
 7. **Publishing:** with `publishing.auto_publish: false` (pilot default) everything waits in the review queue. With it on, only drafts with confidence ≥ `auto_publish_min_confidence`, no issues and a known place publish themselves (marked "auto"). What an editor changed is never overwritten, and what an editor took off never comes back by itself.
 8. **Cost guard:** when this month's AI spend reaches `ai.monthly_budget_eur`, the pipeline stops calling the AI and only does freshness checks; the dashboard shows an alert.
 

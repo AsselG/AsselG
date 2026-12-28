@@ -6,8 +6,8 @@ import { areaConfig, siteConfig } from '../lib/config';
 import extract from '../data/osm-extract.json';
 import generated from '../lib/generated/config.json';
 import {
-  changeItems, dedupeKey, deleteDraft, draftIdOf, firstText, getPageCache, itemIdOf, itemOf, listDrafts, listItems, monthSpend,
-  saveDraft, savePageCache, saveRun, type Draft, type RunReport, type SourceResult,
+  ASK, changeItems, dedupeKey, deleteItem, draftIdOf, firstText, getDraft, getPageCache, itemIdOf, itemOf, listDrafts, listItems, monthSpend,
+  replaceDraft, savePageCache, saveRun, type Draft, type RunReport, type SourceRef, type SourceResult,
 } from '../lib/gathering';
 import { loadPlaces, norm, type Place } from '../lib/places';
 import { daysBetween, toNaive } from '../lib/time';
@@ -16,7 +16,7 @@ import { htmlToText } from './html';
 import { PoliteFetcher } from './fetch';
 import { makeExtractor, type Extractor, type ExtractResult } from './extract';
 import { verify, type Verified } from './verify';
-import { feedToDraft, parseRss, type FeedItem } from './feeds';
+import { factsOf, feedToDraft, isCancelled, parseRss, withoutCancelled, type FeedItem } from './feeds';
 import { osmPlaces, overpassQuery } from './osm';
 import { testHooksOn } from '../lib/test-hooks';
 
@@ -52,11 +52,14 @@ export interface RunOptions {
   /** false: no AI (the hosted daily job). Web pages are then left for a run by hand. */
   ai?: boolean;
   now?: string;
+  /** The daily job: events whose sources are all switched off go to the editor, because nobody would notice a cancellation. */
+  tidy?: boolean;
 }
 
 /**
  * Reads the sources and brings the store up to date. Per source, everything is worked out in memory and then written
- * once: the public items, the drafts, and last the page's fingerprint, so a run that stops half-way is simply done again.
+ * once: the drafts, the public items, and last the page's fingerprint, so a run that stops half-way is simply done again.
+ * An editor may press a button meanwhile: whatever changed since this run read it is left alone, and the next run continues from there.
  */
 export async function runPipeline(opts: RunOptions): Promise<RunReport> {
   const site = siteConfig();
@@ -76,6 +79,7 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
   const fetcher = new PoliteFetcher({ userAgent: pc.user_agent, delayMs: pc.request_delay_ms, timeoutMs: pc.timeout_ms });
   const extractor = opts.extractor ?? makeExtractor();
   const places = loadPlaces();
+  const active = new Set(Object.values(file.areas).flat().filter((x) => x.enabled && x.url).map((x) => x.url!)); // pages still being read
   const venues = new Map<string, Place>(); // places learned from other events in the feeds
   const budget = Number(site.ai.monthly_budget_eur);
   let spent = await monthSpend(started);
@@ -95,25 +99,53 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
   const today = started.slice(0, 10);
   const drafts = new Map((await listDrafts()).map((d) => [d.id, d]));
   const items = new Map((await listItems()).map((i) => [i.id, i]));
+  const draftWas = new Map([...drafts].map(([id, d]) => [id, JSON.stringify(d)])), itemWas = new Map([...items].map(([id, i]) => [id, JSON.stringify(i)]));
   const changedDrafts = new Set<string>(), put = new Map<string, Item>(), remove = new Set<string>();
   const keepDraft = (d: Draft) => { drafts.set(d.id, d); changedDrafts.add(d.id); };
   const keepItem = (i: Item) => { items.set(i.id, i); put.set(i.id, i); remove.delete(i.id); };
-  const dropItem = (id: string) => { items.delete(id); put.delete(id); remove.add(id); };
+  const dropItem = (id: string) => { if (items.delete(id)) remove.add(id); put.delete(id); };
+  const reload = async () => {
+    items.clear(); itemWas.clear();
+    for (const i of await listItems()) { items.set(i.id, i); itemWas.set(i.id, JSON.stringify(i)); }
+  };
   const save = async () => {
-    await changeItems([...put.values()], [...remove]);
-    const ids = [...changedDrafts];
-    for (let n = 0; n < ids.length; n += 20) await Promise.all(ids.slice(n, n + 20).map((id) => (drafts.has(id) ? saveDraft(drafts.get(id)!) : deleteDraft(id))));
+    const ids = [...changedDrafts], lost = new Set<string>();
+    for (let n = 0; n < ids.length; n += 20) await Promise.all(ids.slice(n, n + 20).map(async (id) => {
+      const next = drafts.get(id) ?? null;
+      if (await replaceDraft(id, next, draftWas.get(id))) { if (next) draftWas.set(id, JSON.stringify(next)); else draftWas.delete(id); return; }
+      lost.add(itemIdOf(id)); // an editor was faster: take over what they decided
+      const theirs = await getDraft(id);
+      if (theirs) { drafts.set(id, theirs); draftWas.set(id, JSON.stringify(theirs)); } else { drafts.delete(id); draftWas.delete(id); }
+    }));
+    const mine = [...put.values()].filter((i) => !lost.has(i.id)), gone = [...remove].filter((id) => !lost.has(id));
+    const fresh = mine.filter((i) => !itemWas.has(i.id));
+    if (mine.length || gone.length || lost.size) { await changeItems(mine, gone, itemWas); await reload(); }
+    // Rejected in the moment between the two writes above.
+    await Promise.all(fresh.map(async (i) => { const d = await getDraft(i.id.replace(/^s-/, '')); if (d && d.status !== 'published') { await deleteItem(i.id); items.delete(i.id); itemWas.delete(i.id); } }));
     put.clear(); remove.clear(); changedDrafts.clear();
   };
 
   /** The owner's rule (config: publishing): only without open questions, and never what an editor changed or took off. */
-  const publishesItself = (d: Draft) => site.publishing.auto_publish && !d.held && !d.edited && d.issues.length === 0
-    && d.confidence >= site.publishing.auto_publish_min_confidence && d.item.lat != null;
+  const fine = (d: Draft) => !d.held && !d.edited && d.issues.length === 0 && d.confidence >= site.publishing.auto_publish_min_confidence && d.item.lat != null;
+  const publishesItself = (d: Draft) => site.publishing.auto_publish && fine(d);
   const publish = (d: Draft, r: SourceResult) => {
     d.status = 'published'; d.origin = 'auto'; d.updatedAt = started;
     keepItem(itemOf(d, 'auto', started)); keepDraft(d);
     run.totals.published += 1; r.published += 1;
   };
+  /** Off the site until an editor has looked. */
+  const askEditor = (d: Draft, issue?: string) => {
+    if (issue) d.issues = [...d.issues.filter((x) => !x.startsWith(ASK)), ASK + issue];
+    if (d.status === 'published') run.totals.queued += 1;
+    d.status = 'pending'; d.origin = undefined; d.updatedAt = started;
+    dropItem(itemIdOf(d.id)); keepDraft(d);
+  };
+  const withdraw = (d: Draft) => {
+    if (d.status !== 'withdrawn') run.totals.withdrawn = (run.totals.withdrawn ?? 0) + 1;
+    d.status = 'withdrawn'; d.updatedAt = started; dropItem(itemIdOf(d.id)); keepDraft(d);
+  };
+  // Whatever an older version or an interrupted run left behind: only published drafts are public.
+  for (const id of [...items.keys()]) { const d = drafts.get(id.replace(/^s-/, '')); if (d && d.status !== 'published') dropItem(id); }
 
   /** Keeps published items from this page marked as checked today: the page is still there. */
   const refreshFreshness = async (url: string) => {
@@ -123,19 +155,20 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
 
   /**
    * A feed lists everything that is coming, so what is no longer in it was cancelled or moved: families must not go.
-   * When most of it is gone at once something is wrong with the feed: nothing is taken off, and the dashboard says so.
+   * When most of it is gone at once without a word something is wrong with the feed: nothing is taken off, and the dashboard says so.
+   * (Events that say "cancelled" are handled before this, however many they are.)
    */
   const withdrawMissing = (url: string, seen: Set<string>, r: SourceResult) => {
+    // Several days: until its end. One day: until it starts; after that the feed may simply have dropped it.
+    const until = (d: Draft) => (d.item.end && d.item.end.slice(0, 10) > (d.item.start ?? '').slice(0, 10) ? d.item.end : d.item.start ?? '');
     const known = [...drafts.values()].filter((d) => (d.status === 'published' || d.status === 'pending')
-      && d.sources.some((x) => x.url === url) && (d.item.type === 'place' || (d.item.start ?? '') > started));
+      && d.sources.some((x) => x.url === url) && (d.item.type === 'place' || until(d) > started));
     const gone = known.filter((d) => !seen.has(d.id));
-    if (gone.length >= 5 && gone.length > known.length / 2) { r.status = 'error'; r.error = `${gone.length} of ${known.length} are suddenly missing; nothing was taken off`; return; }
+    if (gone.length >= (pc.missing_guard_min ?? 5) && gone.length > known.length * (pc.missing_guard_share ?? 0.5)) { r.status = 'error'; r.error = `${gone.length} of ${known.length} are suddenly missing; nothing was taken off`; return; }
     for (const d of gone) {
-      const left = d.sources.filter((x) => x.url !== url), it = items.get(itemIdOf(d.id));
-      if (left.length) { d.sources = left; if (it) keepItem({ ...it, sources: left.map((x) => x.url) }); keepDraft(d); continue; }
-      d.status = 'withdrawn'; d.updatedAt = started; keepDraft(d);
-      if (it) dropItem(it.id);
-      run.totals.withdrawn = (run.totals.withdrawn ?? 0) + 1;
+      const left = d.sources.filter((x) => x.url !== url && active.has(x.url)), it = items.get(itemIdOf(d.id));
+      if (!left.length) { withdraw(d); continue; }
+      d.sources = left; if (it) keepItem({ ...it, sources: left.map((x) => x.url) }); keepDraft(d);
     }
   };
 
@@ -157,15 +190,15 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     if (s.type === 'web' && opts.ai === false) { r.status = 'needs-ai'; continue; }
     const host = new URL(s.url).hostname.toLowerCase();
     if (blocklist.some((d) => host === d || host.endsWith(`.${d}`))) { r.status = 'blocklisted'; continue; }
-    if (!(await fetcher.isAllowed(s.url))) { r.status = 'blocked-robots'; continue; }
     const structured = s.type !== 'web';
     const cache = await getPageCache(s.url);
     if (s.type === 'overpass' && cache && daysBetween(cache.fetchedAt.slice(0, 10), today) < (s.refresh_days ?? 7)) { r.status = 'not-due'; continue; }
-    let page = await fetcher.page(s.type === 'overpass' ? `${s.url}?data=${encodeURIComponent(overpassQuery(area.name))}` : s.url);
+    const allowed = await fetcher.isAllowed(s.url);
+    let page = allowed ? await fetcher.page(s.type === 'overpass' ? `${s.url}?data=${encodeURIComponent(overpassQuery(area.name))}` : s.url) : { ok: false as const, error: 'refused by robots.txt' };
     // The public OpenStreetMap service refuses some servers. Until it has answered once, the checked-in copy is used, with its own date.
     const copyOf = !page.ok && s.type === 'overpass' && !cache && extract.area === opts.area ? extract.date : null;
     if (copyOf && !page.ok) { r.error = `using the copy of ${copyOf} (live service: ${page.error})`; page = { ok: true, html: JSON.stringify(extract) }; }
-    if (!page.ok) { r.status = 'error'; r.error = page.error; continue; }
+    if (!page.ok) { r.status = allowed ? 'error' : 'blocked-robots'; r.error = allowed ? page.error : undefined; continue; }
     run.totals.fetched += 1;
     const text = structured ? page.html : htmlToText(page.html, pc.max_page_chars);
     const h = hash(text);
@@ -176,7 +209,12 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     } else run.totals.changed += 1;
 
     // Structured official feeds: facts come straight from the feed, no AI involved.
-    let candidates: { v: Verified; excerpt: string; key?: string }[];
+    let candidates: { v: Verified; excerpt: string; key?: string; feedId?: string }[];
+    const seen = new Set<string>();
+    const keyOf = (v: Verified, title = firstText(v.item.title)) => dedupeKey({ title, start: v.item.start ?? null, placeName: v.item.placeName ?? null, town: v.item.town });
+    const byKey = new Map([...drafts.values()].map((d) => [d.key, d]));
+    const byFeedId = new Map([...drafts.values()].flatMap((d) => (d.feedIds ?? []).map((g) => [g, d] as const)));
+    const feedIdOf = (f: FeedItem) => (f.guid ? `${host}#${f.guid}` : undefined);
     let model = 'feed';
     if (s.type === 'rss') {
       const all = parseRss(text);
@@ -186,14 +224,23 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
         const n = norm(f.lloc);
         if (n && item?.lat != null && item.lng != null && !venues.has(n)) venues.set(n, { id: n, name: f.lloc, aliases: [], address: '', lat: item.lat, lng: item.lng });
       }
-      candidates = forFamilies(all, s).map((f) => {
+      for (const f of all.filter((x) => isCancelled(x.title))) {
+        const { item } = feedToDraft({ ...f, title: '-' }, { now: '', places: [], defaultTown: area.name });
+        const d = byFeedId.get(feedIdOf(f) ?? '') ?? (item ? byKey.get(keyOf({ item } as Verified, withoutCancelled(f.title))) : undefined);
+        run.totals.extracted += 1; r.extracted += 1; run.totals.rejected += 1; r.rejected += 1;
+        if (!d) continue;
+        seen.add(d.id);
+        if (d.status === 'rejected') continue;
+        d.cancelledBy = s.url; withdraw(d);
+      }
+      candidates = forFamilies(all.filter((x) => !isCancelled(x.title)), s).map((f) => {
         const known = venues.get(norm(f.lloc));
-        return { v: feedToDraft(f, { now: started, places: known ? [known, ...places] : places, defaultTown: area.name }), excerpt: `${f.title}\n${f.datainici} ${f.hora}\n${f.lloc}\n\n${f.description}`.slice(0, 6000) };
+        return { feedId: feedIdOf(f), v: feedToDraft(f, { now: started, places: known ? [known, ...places] : places, defaultTown: area.name }), excerpt: `${f.title}\n${f.datainici} ${f.hora}\n${f.lloc}\n\n${f.description}`.slice(0, 6000) };
       });
     } else if (s.type === 'overpass') {
       model = 'openstreetmap';
       let found;
-      try { found = osmPlaces(JSON.parse(text).elements, { now: copyOf ?? started, town: area.name }); } catch { found = null; }
+      try { found = osmPlaces(JSON.parse(text).elements, { now: copyOf ?? started, town: area.name, nearKm: pc.playground_near_km, sameKm: pc.same_place_km }); } catch { found = null; }
       if (!found?.length) { r.status = 'error'; r.error = 'no places in the answer'; continue; }
       candidates = found.map((x) => ({ ...x, excerpt: `${x.v.item.title.ca}\n${x.v.item.sourceUrl}` }));
     } else {
@@ -215,41 +262,55 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
       candidates = res.data.items.map((x) => ({ v: verify(x, text, { now: started, url: s.url!, places, defaultTown: area.name, sourceUrl: s.url! }), excerpt }));
     }
 
-    const seen = new Set<string>();
-    for (const { v, excerpt, key: own } of candidates) {
+    const listed = new Map(candidates.flatMap((c) => (c.feedId && !c.v.rejectReason ? [[c.feedId, keyOf(c.v)] as const] : [])));
+    for (const { v, excerpt, key: own, feedId } of candidates) {
       run.totals.extracted += 1; r.extracted += 1;
       if (v.rejectReason) { run.totals.rejected += 1; r.rejected += 1; continue; }
-      const key = own ?? dedupeKey({ title: firstText(v.item.title), start: v.item.start ?? null, placeName: v.item.placeName ?? null, town: v.item.town });
-      const id = draftIdOf(key);
-      seen.add(id);
-      const src = { sourceId: s.id, url: s.url, excerpt, fetchedAt: started };
-      const d = drafts.get(id);
+      const key = own ?? keyOf(v), facts = structured && !own ? factsOf(v) : undefined;
+      const src: SourceRef = { sourceId: s.id, url: s.url, excerpt, fetchedAt: started, ...(facts && { facts }) };
+      // Its number first; then the same title, time and place, unless that one is another event that moved today.
+      const twin = byKey.get(key), other = twin && (twin.key !== key || twin.feedIds?.some((g) => (listed.get(g) ?? key) !== key));
+      const d = (feedId && byFeedId.get(feedId)) || (other ? undefined : twin);
       if (!d) {
-        const fresh: Draft = { id, key, status: 'pending', item: { ...v.item, id }, evidence: v.evidence, issues: v.issues, confidence: v.confidence, model, sources: [src], runId: run.runId, createdAt: started, updatedAt: started };
+        const plain = draftIdOf(key), id = drafts.has(plain) ? draftIdOf(`${key}|${feedId}`) : plain;
+        const fresh: Draft = { id, key, status: 'pending', item: { ...v.item, id }, evidence: v.evidence, issues: v.issues, confidence: v.confidence, model, sources: [src], runId: run.runId, createdAt: started, updatedAt: started, ...(feedId && { feedIds: [feedId] }) };
+        seen.add(id); byKey.set(key, fresh); if (feedId) byFeedId.set(feedId, fresh);
         if (publishesItself(fresh)) publish(fresh, r);
         else { keepDraft(fresh); run.totals.queued += 1; r.queued += 1; }
         continue;
       }
+      seen.add(d.id);
+      const before = d.sources.find((x) => x.url === s.url)?.facts, moved = !!before && !!facts && before !== facts;
       d.sources = d.sources.some((x) => x.url === s.url) ? d.sources.map((x) => (x.url === s.url ? src : x)) : [...d.sources, src];
+      if (feedId && !d.feedIds?.includes(feedId)) { d.feedIds = [...(d.feedIds ?? []), feedId]; byFeedId.set(feedId, d); }
       keepDraft(d);
-      if (d.status === 'rejected') { run.totals.skipped += 1; continue; } // rejected before: never re-queued
-      if (!d.edited) { d.item = { ...v.item, id }; d.evidence = v.evidence; d.issues = v.issues; d.confidence = d.status === 'pending' ? Math.max(d.confidence, v.confidence) : v.confidence; d.model = model; }
+      run.totals.skipped += 1;
+      if (d.status === 'rejected') continue; // rejected before: never re-queued
+      if (d.cancelledBy && d.cancelledBy !== s.url && active.has(d.cancelledBy)) continue; // this page has not heard yet
+      delete d.cancelledBy;
+      if (!d.edited) { d.key = key; byKey.set(key, d); d.item = { ...v.item, id: d.id }; d.evidence = v.evidence; d.issues = v.issues; d.confidence = d.status === 'pending' ? Math.max(d.confidence, v.confidence) : v.confidence; d.model = model; }
+      else if (moved) { askEditor(d, `day, time or place changed at the source after you corrected it. Now: ${[v.item.start?.replace('T', ' '), v.item.placeName].filter(Boolean).join(', ')}${v.issues.some((x) => x.startsWith(ASK)) ? '. Its text mentions a cancellation or a change' : ''}`); continue; }
       if (d.status === 'published') {
-        const it = items.get(itemIdOf(id));
-        // Untouched by an editor: age, price or link follow the source. Otherwise only "checked today".
-        if (d.origin === 'auto' && publishesItself(d)) keepItem(itemOf(d, 'auto', started));
+        const it = items.get(itemIdOf(d.id));
+        // Untouched by an editor: day, time, price or link follow the source. Otherwise only "checked today".
+        if (d.origin === 'auto' && fine(d)) keepItem(itemOf(d, 'auto', started));
+        else if (d.origin === 'auto' && structured) askEditor(d);
         else if (it) keepItem({ ...it, lastChecked: v.item.lastChecked, sources: d.sources.map((x) => x.url) });
-        run.totals.skipped += 1; continue;
+        continue;
       }
       d.updatedAt = started; d.runId = run.runId;
-      if (publishesItself(d)) { publish(d, r); continue; }
-      d.status = 'pending'; run.totals.skipped += 1;
+      if (publishesItself(d)) { run.totals.skipped -= 1; publish(d, r); continue; }
+      if (d.status === 'withdrawn' && d.edited) askEditor(d, 'the source had taken it off and lists it again');
+      d.status = 'pending';
     }
     if (structured) withdrawMissing(s.url, seen, r);
     await save();
     if (!copyOf) await savePageCache({ url: s.url, hash: h, fetchedAt: started });
   }
   forgetPast(new Set(sources.map((s) => s.id)));
+  if (opts.tidy && active.size) {
+    for (const d of drafts.values()) if (d.status === 'published' && d.origin === 'auto' && !d.sources.some((x) => active.has(x.url))) { d.held = true; askEditor(d, 'its source is no longer read, so nobody would notice a cancellation'); }
+  }
   await save();
   run.costEur = Math.round(run.costEur * 10000) / 10000;
   run.finishedAt = opts.now ?? now();

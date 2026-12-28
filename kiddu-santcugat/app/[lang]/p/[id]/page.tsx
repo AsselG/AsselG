@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Lock, MapPin, Share2, Users, XCircle } from 'lucide-react';
 import { isLang, t, tn } from '@/lib/i18n';
-import { dayLabel } from '@/lib/format';
+import { loadCatalogue } from '@/lib/catalogue';
+import { dayLabel, whenLabel } from '@/lib/format';
 import { dateOf } from '@/lib/time';
 import { now as clock, } from '@/lib/server-context';
 import { getPlan } from '@/lib/social';
@@ -35,6 +36,8 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     );
   }
   const member = me;
+  const item = plan.itemId ? (await loadCatalogue()).items.find((i) => i.id === plan.itemId && i.status === 'published') : undefined;
+  const gone = !!plan.itemId && !item && !plan.cancelled && dateOf(plan.start) >= dateOf(await clock());
   const url = `${await origin()}/${lang}/p/${plan.id}`;
   const when = `${dayLabel(dateOf(plan.start), lang)}, ${plan.start.slice(11)}`;
   const status = { going: t(lang, 'statusGoing'), maybe: t(lang, 'statusMaybe'), no: t(lang, 'statusNo') };
@@ -44,12 +47,14 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     <div className="stack">
       <article className="panel">
         {plan.cancelled && <p className="alert danger" role="alert" data-testid="plan-cancelled">{t(lang, 'planCancelled')}</p>}
+        {gone && <p className="alert danger" role="alert" data-testid="plan-item-gone">{t(lang, 'planItemGone')}</p>}
         <p className="eyebrow"><Users className="i" size={15} aria-hidden />{t(lang, 'planWithFriends')}</p>
         <h1 style={{ fontSize: 26, margin: '6px 0 10px' }} data-testid="plan-title">{plan.title}</h1>
         <p className="meta" style={{ margin: 0 }}>
           <span data-testid="plan-day" data-day={dateOf(plan.start)}><CalendarDays className="i" size={15} aria-hidden />{when}</span>
-          {plan.itemId && <span><MapPin className="i" size={15} aria-hidden /><a href={`/${lang}/item/${plan.itemId}`}>{t(lang, 'place')}</a></span>}
+          {item && <span><MapPin className="i" size={15} aria-hidden /><a href={`/${lang}/item/${plan.itemId}`}>{t(lang, 'place')}</a></span>}
         </p>
+        {item?.type === 'event' && item.start && <p className="note" data-testid="plan-event">{t(lang, 'planEventWhen', { when: whenLabel(item, lang, await clock()) })}</p>}
         {plan.address && <p className="meta" style={{ margin: '8px 0 0' }}><span><MapPin className="i" size={15} aria-hidden /><span data-testid="plan-address">{plan.address}</span></span></p>}
         {plan.note && <p style={{ margin: '12px 0 0', fontSize: 16 }} data-testid="plan-note">{plan.note}</p>}
         {plan.organiserName && <p className="note">{t(lang, 'planBy', { name: plan.organiserName })}</p>}

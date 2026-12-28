@@ -5,7 +5,11 @@ import type { Item, Lang } from './types';
 
 /** What the AI found, after our own checks. Same shape as a public Item, but the location may still be unknown. */
 export type DraftItem = Omit<Item, 'lat' | 'lng'> & { lat: number | null; lng: number | null };
-export interface SourceRef { sourceId: string; url: string; excerpt: string; fetchedAt: string }
+export interface SourceRef {
+  sourceId: string; url: string; excerpt: string; fetchedAt: string;
+  /** Day, time and place as this source last gave them: when they change after an editor's correction, the editor is asked again. */
+  facts?: string;
+}
 export interface Evidence { title: string | null; date: string | null; price: string | null; age: string | null; place: string | null }
 
 export interface Draft {
@@ -18,6 +22,10 @@ export interface Draft {
   rejectReason?: string; origin?: 'auto' | 'editor';
   /** An editor took it off the site: it never publishes itself again. */
   held?: boolean;
+  /** The source's own numbers for this event: titles, times and places change, these do not. */
+  feedIds?: string[];
+  /** Page that said it is cancelled. Only that page can take it back. */
+  cancelledBy?: string;
 }
 
 export interface SourceResult {
@@ -51,19 +59,27 @@ export async function listDrafts(status?: Draft['status']): Promise<Draft[]> {
   const all = await Promise.all((await store().list('draft:')).map((x) => store().get<Draft>(x)));
   return all.filter((d): d is Draft => !!d && (!status || d.status === status));
 }
-export const deleteDraft = (id: string) => store().del(k.draft(id));
+/** Writes (or with null deletes) a draft only if it is still what the caller read (`was`, JSON). false: someone changed it meanwhile. */
+export async function replaceDraft(id: string, next: Draft | null, was: string | undefined): Promise<boolean> {
+  const same = (cur: Draft | null) => (cur ? JSON.stringify(cur) : undefined) === was;
+  if (next) return !!(await store().update<Draft>(k.draft(id), (cur) => (same(cur) ? next : null)));
+  if (!same(await getDraft(id))) return false;
+  await store().del(k.draft(id));
+  return true;
+}
 
 /** Everything published, in one document: the home page reads it on every visit, so it must not cost one read per event. */
 const ITEMS = 'catalogue:items';
 type Items = Record<string, Item>;
 export const listItems = async (): Promise<Item[]> => Object.values((await store().get<Items>(ITEMS)) ?? {});
 export const getItem = async (id: string): Promise<Item | null> => (await store().get<Items>(ITEMS))?.[id] ?? null;
-export async function changeItems(put: Item[], remove: string[] = []) {
+/** `was`: the items as the caller read them (JSON). What someone else changed since then is left alone. */
+export async function changeItems(put: Item[], remove: string[] = [], was?: Map<string, string>) {
   if (!put.length && !remove.length) return;
   await store().update<Items>(ITEMS, (cur) => {
-    const next = { ...cur };
-    for (const id of remove) delete next[id];
-    for (const i of put) next[i.id] = i;
+    const next = { ...cur }, mine = (id: string) => !was || (next[id] ? JSON.stringify(next[id]) : undefined) === was.get(id);
+    for (const id of remove) if (mine(id)) delete next[id];
+    for (const i of put) if (mine(i.id)) next[i.id] = i;
     return next;
   });
 }
@@ -91,18 +107,29 @@ export function itemOf(d: Draft, origin: 'auto' | 'editor', now: string): Item {
   if (d.item.lat == null || d.item.lng == null) throw new PublishError('needs a location');
   return { ...d.item, lat: d.item.lat, lng: d.item.lng, id: itemIdOf(d.id), status: 'published', origin, sources: d.sources.map((s) => s.url), lastChecked: origin === 'auto' ? d.item.lastChecked : dateOf(now) };
 }
+// In all three the draft (the decision) is written before the public item, so a run at the same moment sees the decision first.
 export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: string): Promise<Item> {
   const item = itemOf(d, origin, now);
-  await saveItem(item);
   d.status = 'published'; d.origin = origin; d.updatedAt = now;
-  if (origin === 'editor') d.held = undefined;
+  if (origin === 'editor') { d.held = undefined; d.issues = d.issues.filter((x) => !x.startsWith(ASK)); }
   await saveDraft(d);
+  await saveItem(item);
   return item;
 }
 
+/** Issues that ask the editor to look again; publishing answers them. */
+export const ASK = 'Check: ';
+
 /** An editor takes an item off the public site; the draft goes back to the queue and stays there until an editor decides. */
 export async function unpublish(itemId: string, now: string) {
-  await deleteItem(itemId);
   const d = await getDraft(itemId.replace(/^s-/, ''));
   if (d) { d.status = 'pending'; d.origin = undefined; d.held = true; d.updatedAt = now; await saveDraft(d); }
+  await deleteItem(itemId);
+}
+
+/** Never shown to families, also when it had already published itself. */
+export async function rejectDraft(d: Draft, reason: string, now: string) {
+  d.status = 'rejected'; d.rejectReason = reason; d.updatedAt = now;
+  await saveDraft(d);
+  await deleteItem(itemIdOf(d.id));
 }

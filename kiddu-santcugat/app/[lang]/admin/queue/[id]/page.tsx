@@ -44,6 +44,7 @@ export default async function Review({ params, searchParams }: { params: Promise
     <div className="stack">
       <AdminNav lang={lang} active="queue" pending={pending.length} />
       {sp.error === 'location' && <p className="alert danger" role="alert" data-testid="admin-error">This draft needs a location for the map: choose a known place or enter coordinates.</p>}
+      {sp.error === 'cancelled' && <p className="alert danger" role="alert" data-testid="admin-error">Not published: its source says this event is cancelled. It comes back by itself if the source lists it again.</p>}
       {sp.error === 'reason' && <p className="alert danger" role="alert" data-testid="admin-error">Write a reason to reject it.</p>}
       <div className="page-head">
         <h1>{firstText(i.title)}</h1>

@@ -1,5 +1,5 @@
 import type { Filters, Item } from './types';
-import { dateOf, daysBetween, periodDays, weekdayOf } from './time';
+import { addDays, dateOf, daysBetween, periodDays, weekdayOf } from './time';
 import { distanceKm } from './geo';
 
 export interface Context {
@@ -22,6 +22,15 @@ export function isExpired(item: Item, now: string): boolean {
   const end = item.end ?? (item.start ? `${dateOf(item.start)}T23:59` : '');
   return !!end && end < now;
 }
+
+/** The days from today on which an event takes place; none when it is over or is not an event. */
+export function eventDays(item: Item, today: string): string[] {
+  if (item.type !== 'event' || !item.start) return [];
+  const first = dateOf(item.start), last = item.end ? dateOf(item.end) : first, from = first > today ? first : today;
+  return Array.from({ length: Math.max(0, Math.min(60, daysBetween(from, last) + 1)) }, (_, n) => addDays(from, n));
+}
+/** The time to propose for a plan; midnight stands for "time unknown". */
+export const eventTime = (item: Item) => { const t = item.start?.slice(11); return t && t !== '00:00' ? t : '10:00'; };
 
 export function ageDays(item: Item, now: string): number {
   return daysBetween(item.lastChecked, dateOf(now));
