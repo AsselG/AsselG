@@ -14,9 +14,11 @@ export async function readForm(req: NextRequest): Promise<{ get: (k: string) => 
   return { get, all, file, lang: isLang(l) ? l : 'ca' };
 }
 
+/** How long this phone remembers a family, plan or event (also stated on /privacy). */
+export const COOKIE_DAYS = 180;
 export function setCookie(res: NextResponse, req: NextRequest, name: string, value: string) {
   res.cookies.set(name, value, {
-    httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 180,
+    httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * COOKIE_DAYS,
     secure: new URL(req.url).protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https',
   });
 }

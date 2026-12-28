@@ -23,6 +23,8 @@ interface Props {
   rainy: boolean;
   demo: boolean;
   plans: { id: string; title: string; lat: number | null; lng: number | null; when: string; going: string; role: string }[];
+  /** The introduction is shown above the map, so its title is the page's main heading. */
+  intro: boolean;
   events: { id: string; title: string; when: string; venue: string; role: 'host' | 'guest'; summary: string }[];
 }
 
@@ -35,7 +37,7 @@ function href(lang: Lang, f: Filters, patch: Partial<Record<keyof Filters, unkno
   if (next.free) qs.set('free', '1');
   if (next.indoor) qs.set('indoor', '1');
   const s = qs.toString();
-  return `/${lang}${s ? `?${s}` : ''}`;
+  return `/${lang}${s ? `?${s}` : ''}#explore`; // back to the map, not to the introduction
 }
 
 export default function HomeClient(p: Props) {
@@ -68,13 +70,14 @@ export default function HomeClient(p: Props) {
   }
 
   const f = p.filters;
+  const Title = p.intro ? 'h2' : 'h1';
   return (
-    <>
+    <div id="explore">
       {p.demo && <p className="banner" role="note"><Info className="i" size={16} aria-hidden />{d.demoBanner}</p>}
 
       <div className="page-head">
         <span className="live">{d[cards.length === 1 ? 'liveMap_one' : 'liveMap_other'].replace('{n}', String(cards.length))}</span>
-        <h1 data-testid="area-name">{p.areaName}</h1>
+        <Title data-testid="area-name">{p.areaName}</Title>
         <p>{d.tagline}</p>
         <p className="head-actions"><a className="btn" href={`/${p.lang}/create`} data-testid="create-event"><Plus className="i" size={18} aria-hidden />{d.evCreate}</a></p>
       </div>
@@ -204,6 +207,6 @@ export default function HomeClient(p: Props) {
       </ul>
       </div>
       </div>
-    </>
+    </div>
   );
 }

@@ -32,6 +32,7 @@ export default async function LangLayout({ children, params }: { children: React
           <div>{t(lang, 'mission')}</div>
           <div><strong>{t(lang, 'madeBy')}</strong></div>
           <div data-testid="privacy">{t(lang, 'privacy')}</div>
+          <div><a className="link" href={`/${lang}/privacy`}>{t(lang, 'privacyLink')}</a></div>
         </footer>
       </body>
     </html>
