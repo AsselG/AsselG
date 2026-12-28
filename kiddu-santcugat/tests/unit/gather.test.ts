@@ -20,12 +20,13 @@ const { deleteItem, getDraft, listDrafts, listItems, saveDraft, unpublish } = aw
 const { store } = await import('../../lib/store');
 
 interface Ev { title: string; day?: string; hora?: string; lloc?: string; x?: string; y?: string; desc?: string; tipus?: string }
-let kids: Ev[] = [], town: Ev[] = [], osm: unknown[] = [], down = false, osmReads = 0;
+let kids: Ev[] = [], town: Ev[] = [], osm: unknown[] = [], down = false, osmDown = false, osmReads = 0;
 const rss = (l: Ev[]) => `<?xml version="1.0"?><rss><channel>${l.map((e) => `<item><title><![CDATA[${e.title}]]></title><link>https://example.org/${encodeURIComponent(e.title)}</link><description><![CDATA[${e.desc ?? ''}]]></description><tipus>${e.tipus ?? 'Infantils'}</tipus><datainici>${e.day ?? '05/01/2027'}</datainici><datafi></datafi><hora>${e.hora ?? '11:00'}</hora><lloc><![CDATA[${e.lloc ?? 'Plaça Barcelona'}]]></lloc><x>${e.x ?? '2,0823'}</x><y>${e.y ?? '41,469'}</y></item>`).join('')}</channel></rss>`;
 const server = http.createServer((req, res) => {
   const p = new URL(req.url!, 'http://x').pathname;
   if (p === '/robots.txt') return res.end('User-agent: *\nDisallow: /private/\n');
   if (down) { res.statusCode = 503; return res.end(); }
+  if (p === '/osm' && osmDown) return void req.socket.destroy();
   if (p === '/osm') { osmReads++; res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ elements: osm })); }
   res.setHeader('content-type', 'text/xml'); res.end(rss(p === '/kids' ? kids : town));
 });
@@ -42,10 +43,10 @@ beforeAll(async () => {
 afterAll(() => { server.close(); rmSync(dir, { recursive: true, force: true }); });
 beforeEach(async () => {
   for (const k of await store().list('')) await store().del(k);
-  kids = []; town = []; osm = []; down = false; osmReads = 0; allow(true);
+  kids = []; town = []; osm = []; down = false; osmDown = false; osmReads = 0; allow(true);
 });
 const run = (now = '2026-12-28T04:00') => runPipeline({ area: 'sant-cugat', ai: false, now });
-const shown = async () => (await listItems()).map((i) => i.title.ca).sort();
+const shown = async () => (await listItems()).filter((i) => i.type === 'event' || !i.sourceUrl.includes('openstreetmap')).map((i) => i.title.ca).sort();
 const many = (n: number): Ev[] => Array.from({ length: n }, (_, i) => ({ title: `Taller ${i}` }));
 
 describe('events from the town hall', () => {
@@ -155,6 +156,21 @@ describe('places from OpenStreetMap', () => {
     const lib = items.find((i) => i.title.ca === 'Biblioteca Nova')!;
     expect(lib).toMatchObject({ indoor: true, themes: ['education'], facilities: ['Wheelchair access'] });
     expect(lib.openingHours).toEqual({ mon: [['15:30', '20:30']], tue: [['15:30', '20:30']], wed: [['15:30', '20:30']], thu: [['15:30', '20:30']], fri: [['15:30', '20:30']], sat: [['10:00', '14:00']] });
+  });
+  it('come from the checked-in copy, with its own date, until the live service has answered once', async () => {
+    osmDown = true;
+    const r = await run('2026-12-28T04:00');
+    const copy = await listItems();
+    expect(copy.length).toBeGreaterThan(15);
+    expect(copy.map((i) => i.title.ca)).toContain('Biblioteca Central Gabriel Ferrater');
+    expect(new Set(copy.map((i) => i.lastChecked)), 'not "checked today": nobody checked today').toEqual(new Set(['2026-11-29']));
+    expect(r.sources.find((x) => x.id === 'osm')!.error).toMatch(/copy of 2026-11-29/);
+    osmDown = false; osm = [el('node', 7, { amenity: 'library', name: 'Biblioteca' })];
+    await run('2026-12-29T04:00');
+    expect(await listItems(), 'a live answer missing nearly all of them is a fault').toHaveLength(copy.length + 1);
+    osmDown = true;
+    const later = await run('2027-01-10T04:00');
+    expect(later.sources.find((x) => x.id === 'osm')!.status, 'it did answer before: say it is down, do not go back in time').toBe('error');
   });
   it('are read once a week, not every day', async () => {
     osm = [el('node', 7, { amenity: 'library', name: 'Biblioteca' })];

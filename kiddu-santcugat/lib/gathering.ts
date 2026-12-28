@@ -89,7 +89,7 @@ export class PublishError extends Error {}
 /** The public item for a draft. A location is required: families find things on the map. */
 export function itemOf(d: Draft, origin: 'auto' | 'editor', now: string): Item {
   if (d.item.lat == null || d.item.lng == null) throw new PublishError('needs a location');
-  return { ...d.item, lat: d.item.lat, lng: d.item.lng, id: itemIdOf(d.id), status: 'published', origin, sources: d.sources.map((s) => s.url), lastChecked: dateOf(now) };
+  return { ...d.item, lat: d.item.lat, lng: d.item.lng, id: itemIdOf(d.id), status: 'published', origin, sources: d.sources.map((s) => s.url), lastChecked: origin === 'auto' ? d.item.lastChecked : dateOf(now) };
 }
 export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: string): Promise<Item> {
   const item = itemOf(d, origin, now);

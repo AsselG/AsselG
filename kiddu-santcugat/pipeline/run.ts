@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import YAML from 'yaml';
 import { areaConfig, siteConfig } from '../lib/config';
+import extract from '../data/osm-extract.json';
 import generated from '../lib/generated/config.json';
 import {
   changeItems, dedupeKey, deleteDraft, draftIdOf, firstText, getPageCache, itemIdOf, itemOf, listDrafts, listItems, monthSpend,
@@ -160,7 +161,10 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     const structured = s.type !== 'web';
     const cache = await getPageCache(s.url);
     if (s.type === 'overpass' && cache && daysBetween(cache.fetchedAt.slice(0, 10), today) < (s.refresh_days ?? 7)) { r.status = 'not-due'; continue; }
-    const page = await fetcher.page(s.type === 'overpass' ? `${s.url}?data=${encodeURIComponent(overpassQuery(area.name))}` : s.url);
+    let page = await fetcher.page(s.type === 'overpass' ? `${s.url}?data=${encodeURIComponent(overpassQuery(area.name))}` : s.url);
+    // The public OpenStreetMap service refuses some servers. Until it has answered once, the checked-in copy is used, with its own date.
+    const copyOf = !page.ok && s.type === 'overpass' && !cache && extract.area === opts.area ? extract.date : null;
+    if (copyOf && !page.ok) { r.error = `using the copy of ${copyOf} (live service: ${page.error})`; page = { ok: true, html: JSON.stringify(extract) }; }
     if (!page.ok) { r.status = 'error'; r.error = page.error; continue; }
     run.totals.fetched += 1;
     const text = structured ? page.html : htmlToText(page.html, pc.max_page_chars);
@@ -189,7 +193,7 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     } else if (s.type === 'overpass') {
       model = 'openstreetmap';
       let found;
-      try { found = osmPlaces(JSON.parse(text).elements, { now: started, town: area.name }); } catch { found = null; }
+      try { found = osmPlaces(JSON.parse(text).elements, { now: copyOf ?? started, town: area.name }); } catch { found = null; }
       if (!found?.length) { r.status = 'error'; r.error = 'no places in the answer'; continue; }
       candidates = found.map((x) => ({ ...x, excerpt: `${x.v.item.title.ca}\n${x.v.item.sourceUrl}` }));
     } else {
@@ -234,7 +238,7 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
         const it = items.get(itemIdOf(id));
         // Untouched by an editor: age, price or link follow the source. Otherwise only "checked today".
         if (d.origin === 'auto' && publishesItself(d)) keepItem(itemOf(d, 'auto', started));
-        else if (it) keepItem({ ...it, lastChecked: today, sources: d.sources.map((x) => x.url) });
+        else if (it) keepItem({ ...it, lastChecked: v.item.lastChecked, sources: d.sources.map((x) => x.url) });
         run.totals.skipped += 1; continue;
       }
       d.updatedAt = started; d.runId = run.runId;
@@ -243,7 +247,7 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     }
     if (structured) withdrawMissing(s.url, seen, r);
     await save();
-    await savePageCache({ url: s.url, hash: h, fetchedAt: started });
+    if (!copyOf) await savePageCache({ url: s.url, hash: h, fetchedAt: started });
   }
   forgetPast(new Set(sources.map((s) => s.id)));
   await save();
