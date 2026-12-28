@@ -116,8 +116,27 @@ public; what changed while the job ran is left alone.** Tests: `tests/unit/after
 
 ## Round 8: ac2ecaa not cleared, nothing deployed
 28 Dec 2026, `b55b1e9..ac2ecaa`: 0 BLOCKER, 3 MAJOR, 9 MINOR. Reproduced here with the reviewer's probes: M1-M3, m2, m3, m5-m8. m1: feature 17
-run 3 times with 2 workers, 5 of 12 failed. m4 and m9 not rerun. No fix started; Assel decides.
-The three MAJORs share one cause: **an editor's decision is not tied to what the source said when they decided.**
+run 3 times with 2 workers, 5 of 12 failed. m4 and m9 not rerun. Assel asked to fix all 12.
+The three MAJORs share one cause: **an editor's decision is not tied to what the source said when they decided.** Now every decision keeps
+what each source said at that moment (`Draft.decided`), and any difference later asks the editor again.
+| Finding | Outcome |
+|---|---|
+| M1 Publishing from an old page | fixed: the page carries a mark of what it showed; if the draft changed, nothing is saved. Drafts without stored facts are asked once more |
+| M2 A second notice in the text is ignored | fixed: the text itself is compared once it mentions a change |
+| M3 A decision is forgotten when the event moves to a later day | fixed: past only when it is past for every source, and not on a day the feed could not be read |
+| m1 Gate fails: shared numbers in the test feed; half-written files | fixed: the scenario's own numbers; only finished files are read. Features 07 and 17 repeated 4 times: 36 of 36 |
+| m2 Reinstated event stays hidden | fixed; an editor can also publish it after confirming |
+| m3 Two identical entries merged | fixed: two numbers in one feed are two events |
+| m4 Number pin 36 px | fixed: tap area 44 px. Single pins stay 30 px; the list has everything |
+| m5 Editor's events of a switched-off source | fixed: asked once |
+| m6 Day corrected to a later one | fixed |
+| m7 Words for cancelled | added; nothing extra matches in the 254 events of the real agenda |
+| m8 Plan for an event that is over | fixed: refused on the page and the server |
+| m9 A protection without a test | test added; it fails with the protection off |
+
+While fixing, the reviewer's random days showed one new fault of mine (refused, then cancelled, then published without a warning): fixed, with a test.
+Then 1,000 random days with overlapping runs and clicks: no broken rule.
+Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/editor.spec.ts`, `tests/ux/plan.spec.ts`.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).

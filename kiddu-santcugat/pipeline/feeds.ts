@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { decodeEntities, htmlToText } from './html';
 import { matchPlace, norm, type Place } from '../lib/places';
 import { ASK, type DraftItem } from '../lib/gathering';
@@ -58,17 +59,23 @@ const OUTDOOR = /^(placa|pl|parc|jardins|carrer|c|avinguda|av|rambla|platja|bosc
 const OUTDOOR_TITLE = /\b(cavalcada|ruta|rutes|passejada|excursio|trenet)\b/;
 
 /** "Cancelled" or "postponed" in Catalan and Spanish, on text without accents or signs: "CANCEL·LAT" is "cancel lat". Not "suspens" (a thriller). */
-const CANCELLED = /\b(?:s |es )?(?:cancel l|cancell?a|anul l|anull?a|ajorna|aplaza|pospos|pospon|pospues|suspes|suspen\b|suspend)\w*/g;
+const CANCELLED = /\b(?:s |es )?(?:cancel l|cancell?a|anul l|anull?a|ajorna|aplaza|pospos|pospon|pospues|suspes|suspen\b|suspend|desconvoc|cancell?ed\b|no es (?:fara|celebrara)\b|no se (?:hara|celebrara)\b|no tindra lloc|no tendra lugar|sense efecte\b|sin efecto\b)\w*/g;
 /** The town hall announces changes inside the text: "Avís (04/11/2026): L'acte s'anul·la". */
-const NOTICE = /\bavis \d/;
-export const isCancelled = (title: string) => norm(title).search(CANCELLED) >= 0;
+const NOTICE = /\bavis \d|\bcanvi (?:de |d )(?:data|dia|hora|horari|lloc|espai|ubicacio)\b|\bcambio de (?:fecha|dia|hora|horario|lugar)\b/;
+/** NFKC: the old single letter "\u0140" counts as "l·". */
+const plain = (text: string) => norm(text.normalize('NFKC'));
+export const isCancelled = (title: string) => plain(title).search(CANCELLED) >= 0;
 /** The title an event had before it was cancelled, to find it again when the feed gives no number. */
-export const withoutCancelled = (title: string) => norm(title).replace(CANCELLED, ' ');
-/** Day, time and place, and whether the text announces a change. */
-export const factsOf = (v: Verified) => [v.item.start, v.item.end ?? '', norm(v.item.placeName ?? ''), v.issues.some((x) => x.startsWith(ASK))].join('|');
+export const withoutCancelled = (title: string) => plain(title).replace(CANCELLED, ' ');
+/** Day, time and place, and the text once it announces a change: a second notice is news too. */
+export const factsOf = (v: Pick<Verified, 'item' | 'notice'>) => [v.item.start, v.item.end ?? '', norm(v.item.placeName ?? ''), v.notice ? createHash('sha1').update(v.notice).digest('hex').slice(0, 12) : ''].join('|');
+/** The same, said by a title with "cancelled" in it. */
+export const cancelledFacts = (facts: string) => `cancelled|${facts}`;
+/** An event of one day lasts until it starts (then a feed may simply drop it); one of several days until its end. */
+export const untilOf = (i: { start?: string; end?: string }) => (i.end && i.end.slice(0, 10) > (i.start ?? '').slice(0, 10) ? i.end : i.start ?? '');
 
 /** Builds a draft from a structured feed item. Facts come from the feed; the town hall's own text is not copied. */
-export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; defaultTown: string }): Verified {
+export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; defaultTown: string; keepPast?: boolean }): Verified {
   const issues: string[] = [];
   let confidence = 1;
   const title = f.title.replace(/\s+/g, ' ').trim();
@@ -79,15 +86,15 @@ export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; de
   if (!t1) { issues.push('Time missing'); confidence -= 0.1; }
   const start = `${day}T${t1 ?? '00:00'}`;
   const endDay = isoDate(f.datafi) ?? day;
-  if (endDay < ctx.now.slice(0, 10)) return { item: null as never, evidence: { title, date: null, price: null, age: null, place: null }, issues: ['Already happened'], confidence: 0, rejectReason: 'past event' };
+  if (!ctx.keepPast && endDay < ctx.now.slice(0, 10)) return { item: null as never, evidence: { title, date: null, price: null, age: null, place: null }, issues: ['Already happened'], confidence: 0, rejectReason: 'past event' };
   const end = t2 ? `${endDay}T${t2}` : endDay !== day ? `${endDay}T23:59` : undefined;
   let lat = coord(f.y), lng = coord(f.x);
   if (lat == null || lng == null || lat < 40 || lat > 43 || lng < 0 || lng > 4) { lat = null; lng = null; }
   const place = matchPlace(ctx.places, f.lloc);
   if (lat == null && place) { lat = place.lat; lng = place.lng; }
   if (lat == null) { issues.push('Location unknown: choose a place for the map'); confidence -= 0.25; }
-  const words = norm(`${f.lloc} ${f.description}`);
-  if (words.search(CANCELLED) >= 0 || NOTICE.test(words)) { issues.push(`${ASK}the text mentions a cancellation or a change`); confidence -= 0.25; }
+  const words = plain(`${f.lloc} ${f.description}`), notice = words.search(CANCELLED) >= 0 || NOTICE.test(words) ? words : undefined;
+  if (notice) { issues.push(`${ASK}the text mentions a cancellation or a change`); confidence -= 0.25; }
   const ages = agesFrom(f.description);
   const item: DraftItem = {
     id: '', type: 'event', status: 'draft', title: { ca: title }, originalLanguage: 'ca', descriptionAiGenerated: false,
@@ -96,5 +103,5 @@ export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; de
     placeName: f.lloc || undefined, address: place?.address, town: ctx.defaultTown,
     start, end, sourceUrl: /^https?:\/\//.test(f.link) ? f.link : '', lastChecked: ctx.now.slice(0, 10),
   };
-  return { item, evidence: { title, date: `${f.datainici} ${f.hora}`.trim(), price: null, age: null, place: f.lloc || null }, issues, confidence: Math.max(0, Math.round(confidence * 100) / 100) };
+  return { item, evidence: { title, date: `${f.datainici} ${f.hora}`.trim(), price: null, age: null, place: f.lloc || null }, issues, confidence: Math.max(0, Math.round(confidence * 100) / 100), ...(notice && { notice }) };
 }

@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { loadCatalogue } from '@/lib/catalogue';
-import { eventDays, eventTime } from '@/lib/filters';
+import { eventDays, eventTime, isExpired } from '@/lib/filters';
 import { pick } from '@/lib/i18n';
 import { createPlan, groupById } from '@/lib/social';
 import { cleanName, cleanText, validStart, type Audience } from '@/lib/social-logic';
@@ -15,6 +15,7 @@ export async function POST(req: NextRequest) {
   const itemId = form.get('item') && form.get('item') !== 'other' ? form.get('item') : undefined;
   const item = itemId ? (await loadCatalogue()).items.find((i) => i.id === itemId && i.status === 'published') : undefined;
   const title = item ? pick(item.title, form.lang, item.originalLanguage) : cleanText(form.get('placeName'), 60);
+  if (item && isExpired(item, now)) return see(req, `/${form.lang}/plan/new?item=${item.id}`); // the page says it is over
   // An event has its own days: a plan for any other day would send friends to a closed door.
   const days = item ? eventDays(item, dateOf(now)) : [], time = form.get('time');
   const start = !days.length ? validStart(form.get('date'), time, now)

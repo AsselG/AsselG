@@ -16,7 +16,7 @@ import { htmlToText } from './html';
 import { PoliteFetcher } from './fetch';
 import { makeExtractor, type Extractor, type ExtractResult } from './extract';
 import { verify, type Verified } from './verify';
-import { factsOf, feedToDraft, isCancelled, parseRss, withoutCancelled, type FeedItem } from './feeds';
+import { cancelledFacts, factsOf, feedToDraft, isCancelled, parseRss, untilOf, withoutCancelled, type FeedItem } from './feeds';
 import { osmPlaces, overpassQuery } from './osm';
 import { testHooksOn } from '../lib/test-hooks';
 
@@ -52,7 +52,7 @@ export interface RunOptions {
   /** false: no AI (the hosted daily job). Web pages are then left for a run by hand. */
   ai?: boolean;
   now?: string;
-  /** The daily job: events whose sources are all switched off go to the editor, because nobody would notice a cancellation. */
+  /** The daily job: events whose sources are all switched off go to the editor once, because nobody would notice a cancellation. */
   tidy?: boolean;
 }
 
@@ -145,6 +145,15 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     if (d.status !== 'withdrawn') run.totals.withdrawn = (run.totals.withdrawn ?? 0) + 1;
     d.status = 'withdrawn'; d.updatedAt = started; dropItem(itemIdOf(d.id)); keepDraft(d);
   };
+  /** What this page says now; the editor sees it next to the draft. */
+  const heard = (d: Draft, src: SourceRef) => { d.sources = d.sources.some((x) => x.url === src.url) ? d.sources.map((x) => (x.url === src.url ? src : x)) : [...d.sources, src]; };
+  /** Does this page say something else than when an editor decided? `same`: a page that is new for this event says what the draft says. */
+  const isNews = (d: Draft, url: string, facts: string, same: boolean) => {
+    if (!d.decided) return true;
+    const agrees = (x: string) => x === facts || x === cancelledFacts(facts);
+    if (url in d.decided ? agrees(d.decided[url]) : same || Object.values(d.decided).some(agrees)) { d.decided[url] = facts; return false; } // "cancelled" taken back: said again, it is news
+    return true;
+  };
   // Whatever an older version or an interrupted run left behind: only published drafts are public.
   for (const id of [...items.keys()]) { const d = drafts.get(id.replace(/^s-/, '')); if (d && d.status !== 'published') dropItem(id); }
 
@@ -160,8 +169,8 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
    * (Events that say "cancelled" are handled before this, however many they are.)
    */
   const withdrawMissing = (url: string, seen: Set<string>, r: SourceResult) => {
-    // Several days: until its end. One day: until it starts; after that the feed may simply have dropped it.
-    const until = (d: Draft) => (d.item.end && d.item.end.slice(0, 10) > (d.item.start ?? '').slice(0, 10) ? d.item.end : d.item.start ?? '');
+    // As the feed said it, not as an editor corrected it: a feed drops what is over by its own dates.
+    const until = (d: Draft) => d.sources.find((x) => x.url === url)?.until ?? untilOf(d.item);
     const known = [...drafts.values()].filter((d) => (d.status === 'published' || d.status === 'pending')
       && d.sources.some((x) => x.url === url) && (d.item.type === 'place' || until(d) > started));
     const gone = known.filter((d) => !seen.has(d.id));
@@ -173,11 +182,15 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     }
   };
 
-  /** Past events leave the queue the next day, and the site's archive after config freshness.hide_after_days. */
-  const forgetPast = (sourceIds: Set<string>) => {
+  /**
+   * Past events leave the queue the next day, and the site's archive after config freshness.hide_after_days.
+   * Past for the editor and for every source: a refused event that moved to next week must stay refused.
+   * And not on a day its feed could not be read: it may have moved.
+   */
+  const forgetPast = (sourceIds: Set<string>, unread: Set<string>) => {
     for (const d of [...drafts.values()]) {
-      const day = (d.item.end ?? d.item.start)?.slice(0, 10);
-      if (d.item.type !== 'event' || !day || day >= today || !d.sources.some((x) => sourceIds.has(x.sourceId))) continue;
+      const day = [d.item.end ?? d.item.start ?? '', ...d.sources.map((x) => x.until ?? '')].sort().pop()!.slice(0, 10);
+      if (d.item.type !== 'event' || !day || day >= today || !d.sources.some((x) => sourceIds.has(x.sourceId)) || d.sources.some((x) => unread.has(x.url))) continue;
       if (d.status === 'published' && daysBetween(day, today) <= site.freshness.hide_after_days) continue;
       drafts.delete(d.id); changedDrafts.add(d.id);
       if (items.has(itemIdOf(d.id))) dropItem(itemIdOf(d.id));
@@ -213,6 +226,7 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     let candidates: { v: Verified; excerpt: string; key?: string; feedId?: string }[];
     const seen = new Set<string>();
     const keyOf = (v: Verified, title = firstText(v.item.title)) => dedupeKey({ title, start: v.item.start ?? null, placeName: v.item.placeName ?? null, town: v.item.town });
+    const present = new Set<string>(); // numbers this feed lists now, cancelled ones too
     const byKey = new Map([...drafts.values()].map((d) => [d.key, d]));
     const byFeedId = new Map([...drafts.values()].flatMap((d) => (d.feedIds ?? []).map((g) => [g, d] as const)));
     const feedIdOf = (f: FeedItem) => (f.guid ? `${host}#${f.guid}` : undefined);
@@ -220,23 +234,33 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     if (s.type === 'rss') {
       const all = parseRss(text);
       if (!all.length) { r.status = 'error'; r.error = 'the feed is empty'; continue; }
+      for (const f of all) if (f.guid) present.add(feedIdOf(f)!);
+      const excerptOf = (f: FeedItem) => `${f.title}\n${f.datainici} ${f.hora}\n${f.lloc}\n\n${f.description}`.slice(0, 6000);
       for (const f of all) {
         const { item } = feedToDraft(f, { now: '', places: [], defaultTown: area.name });
         const n = norm(f.lloc);
         if (n && item?.lat != null && item.lng != null && !venues.has(n)) venues.set(n, { id: n, name: f.lloc, aliases: [], address: '', lat: item.lat, lng: item.lng });
       }
       for (const f of all.filter((x) => isCancelled(x.title))) {
-        const { item } = feedToDraft({ ...f, title: '-' }, { now: '', places: [], defaultTown: area.name });
+        const v = feedToDraft({ ...f, title: '-' }, { now: '', places: [], defaultTown: area.name }), item = v.item;
         const d = byFeedId.get(feedIdOf(f) ?? '') ?? (item ? byKey.get(keyOf({ item } as Verified, withoutCancelled(f.title))) : undefined);
         run.totals.extracted += 1; r.extracted += 1; run.totals.rejected += 1; r.rejected += 1;
         if (!d) continue;
         seen.add(d.id);
-        if (d.status === 'rejected') continue;
-        d.cancelledBy = s.url; withdraw(d);
+        const facts = cancelledFacts(item ? factsOf(v) : '');
+        heard(d, { sourceId: s.id, url: s.url, excerpt: excerptOf(f), fetchedAt: started, facts, until: item ? untilOf(item) : untilOf(d.item) });
+        keepDraft(d);
+        if (d.status !== 'rejected' && d.edited && d.decided?.[s.url] === facts) continue; // confirmed by an editor who read this
+        d.cancelledBy = [...new Set([...(d.cancelledBy ?? []), s.url])];
+        if (d.status !== 'rejected') withdraw(d);
       }
-      candidates = forFamilies(all.filter((x) => !isCancelled(x.title)), s).map((f) => {
-        const known = venues.get(norm(f.lloc));
-        return { feedId: feedIdOf(f), v: feedToDraft(f, { now: started, places: known ? [known, ...places] : places, defaultTown: area.name }), excerpt: `${f.title}\n${f.datainici} ${f.hora}\n${f.lloc}\n\n${f.description}`.slice(0, 6000) };
+      const listed = all.filter((x) => !isCancelled(x.title)), families = new Set(forFamilies(listed, s));
+      const known = (f: FeedItem) => byFeedId.get(feedIdOf(f) ?? '');
+      // What this feed cancelled it can also take back, although it is not a feed that brings this kind of event.
+      candidates = listed.filter((f) => families.has(f) || known(f)?.cancelledBy?.includes(s.url!)).map((f) => {
+        const venue = venues.get(norm(f.lloc)), d = known(f);
+        const keepPast = !!d?.edited && untilOf(d.item).slice(0, 10) >= today; // corrected to a later day: still listen to its source
+        return { feedId: feedIdOf(f), v: feedToDraft(f, { now: started, places: venue ? [venue, ...places] : places, defaultTown: area.name, keepPast }), excerpt: excerptOf(f) };
       });
     } else if (s.type === 'overpass') {
       model = 'openstreetmap';
@@ -263,34 +287,37 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
       candidates = res.data.items.map((x) => ({ v: verify(x, text, { now: started, url: s.url!, places, defaultTown: area.name, sourceUrl: s.url! }), excerpt }));
     }
 
-    const listed = new Map(candidates.flatMap((c) => (c.feedId && !c.v.rejectReason ? [[c.feedId, keyOf(c.v)] as const] : [])));
     for (const { v, excerpt, key: own, feedId } of candidates) {
       run.totals.extracted += 1; r.extracted += 1;
       if (v.rejectReason) { run.totals.rejected += 1; r.rejected += 1; continue; }
       const key = own ?? keyOf(v), facts = structured && !own ? factsOf(v) : undefined;
-      const src: SourceRef = { sourceId: s.id, url: s.url, excerpt, fetchedAt: started, ...(facts && { facts }) };
-      // Its number first; then the same title, time and place, unless that one is another event that moved today.
-      const twin = byKey.get(key), other = twin && (twin.key !== key || twin.feedIds?.some((g) => (listed.get(g) ?? key) !== key));
+      const src: SourceRef = { sourceId: s.id, url: s.url, excerpt, fetchedAt: started, ...(facts && { facts, until: untilOf(v.item) }) };
+      // Its number first; then the same title, time and place, unless this feed lists that one too, or it moved today: two entries are two events.
+      const twin = byKey.get(key), other = twin && (twin.key !== key || (!!feedId && twin.feedIds?.some((g) => g !== feedId && present.has(g))));
       const d = (feedId && byFeedId.get(feedId)) || (other ? undefined : twin);
       if (!d) {
         const plain = draftIdOf(key), id = drafts.has(plain) ? draftIdOf(`${key}|${feedId}`) : plain;
         const fresh: Draft = { id, key, status: 'pending', item: { ...v.item, id }, evidence: v.evidence, issues: v.issues, confidence: v.confidence, model, sources: [src], runId: run.runId, createdAt: started, updatedAt: started, ...(feedId && { feedIds: [feedId] }) };
+        // Just like one an editor refused or took off: the same answer, or at least the same question.
+        if (other && twin.key === key && twin.status === 'rejected') { fresh.status = 'rejected'; fresh.rejectReason = twin.rejectReason; }
+        else if (other && twin.key === key && twin.held) fresh.held = true;
         seen.add(id); byKey.set(key, fresh); if (feedId) byFeedId.set(feedId, fresh);
+        if (fresh.status === 'rejected') { keepDraft(fresh); run.totals.skipped += 1; continue; }
         if (publishesItself(fresh)) publish(fresh, r);
         else { keepDraft(fresh); run.totals.queued += 1; r.queued += 1; }
         continue;
       }
       seen.add(d.id);
-      const before = d.sources.find((x) => x.url === s.url)?.facts, moved = !!before && !!facts && before !== facts;
-      d.sources = d.sources.some((x) => x.url === s.url) ? d.sources.map((x) => (x.url === s.url ? src : x)) : [...d.sources, src];
+      heard(d, src);
       if (feedId && !d.feedIds?.includes(feedId)) { d.feedIds = [...(d.feedIds ?? []), feedId]; byFeedId.set(feedId, d); }
       keepDraft(d);
       run.totals.skipped += 1;
-      if (d.status === 'rejected') continue; // rejected before: never re-queued
-      if (d.cancelledBy && d.cancelledBy !== s.url && active.has(d.cancelledBy)) continue; // this page has not heard yet
+      const still = d.cancelledBy?.filter((x) => x !== s.url && active.has(x));
+      if (still?.length) { d.cancelledBy = still; continue; } // this page has not heard yet
       delete d.cancelledBy;
+      if (d.status === 'rejected') continue; // rejected before: never re-queued
       if (!d.edited) { d.key = key; byKey.set(key, d); d.item = { ...v.item, id: d.id }; d.evidence = v.evidence; d.issues = v.issues; d.confidence = d.status === 'pending' ? Math.max(d.confidence, v.confidence) : v.confidence; d.model = model; }
-      else if (moved) { askEditor(d, `day, time or place changed at the source after you corrected it. Now: ${[v.item.start?.replace('T', ' '), v.item.placeName].filter(Boolean).join(', ')}${v.issues.some((x) => x.startsWith(ASK)) ? '. Its text mentions a cancellation or a change' : ''}`); continue; }
+      else if (facts && isNews(d, s.url, facts, key === d.key && !v.notice)) { askEditor(d, `changed at the source after you decided. Now: ${[v.item.start?.replace('T', ' '), v.item.placeName].filter(Boolean).join(', ')}${v.notice ? '. Its text mentions a cancellation or a change' : ''}`); continue; }
       if (d.status === 'published') {
         const it = items.get(itemIdOf(d.id));
         // Untouched by an editor: day, time, price or link follow the source. Otherwise only "checked today".
@@ -308,9 +335,14 @@ export async function runPipeline(opts: RunOptions): Promise<RunReport> {
     await save();
     if (!copyOf) await savePageCache({ url: s.url, hash: h, fetchedAt: started });
   }
-  forgetPast(new Set(sources.map((s) => s.id)));
+  forgetPast(new Set(sources.map((s) => s.id)), new Set(run.sources.filter((r) => r.status === 'error' || r.status === 'blocked-robots').map((r) => r.url)));
   if (opts.tidy && active.size) {
-    for (const d of drafts.values()) if (d.status === 'published' && d.origin === 'auto' && !d.sources.some((x) => active.has(x.url))) { d.held = true; askEditor(d, 'its source is no longer read, so nobody would notice a cancellation'); }
+    for (const d of drafts.values()) {
+      const off = !d.sources.some((x) => active.has(x.url));
+      if (!off && d.unread) { delete d.unread; keepDraft(d); }
+      if (!off || d.unread || d.status !== 'published') continue;
+      d.held = true; d.unread = true; askEditor(d, 'its source is no longer read, so nobody would notice a cancellation');
+    }
   }
   await save();
   run.costEur = Math.round(run.costEur * 10000) / 10000;

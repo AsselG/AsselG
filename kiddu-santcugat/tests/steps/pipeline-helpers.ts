@@ -40,7 +40,7 @@ export const bumpPages = (ns: string) => fetch(`http://127.0.0.1:3101/__bump?ns=
 /** Store documents written by the pipeline (the test store is a folder of JSON files). */
 export function storeDocs<T>(prefix: string): T[] {
   if (!fs.existsSync(STORE)) return [];
-  return fs.readdirSync(STORE).filter((f) => decodeURIComponent(f).startsWith(prefix)).map((f) => JSON.parse(fs.readFileSync(path.join(STORE, f), 'utf8')) as T);
+  return fs.readdirSync(STORE).filter((f) => f.endsWith('.json') && decodeURIComponent(f).startsWith(prefix)).map((f) => JSON.parse(fs.readFileSync(path.join(STORE, f), 'utf8')) as T);
 }
 
 export async function adminLogin(page: Page, key = 'test-admin-key') {

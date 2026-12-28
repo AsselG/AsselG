@@ -20,6 +20,9 @@ pipeline:
   same_place_km: 0.3            # the same name this close is the same place
 ```
 
+Two fixed numbers in the code are not in config; say so if you want them there: the map splits a numbered pin from zoom 16 (street level),
+and the plan form offers at most 60 days of a long event.
+
 ## config/sources.yaml (add the first, replace `osm-playgrounds` with the second)
 ```yaml
     - id: ajuntament-families-rss

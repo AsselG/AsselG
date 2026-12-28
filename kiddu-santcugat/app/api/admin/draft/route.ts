@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { isAdmin } from '@/lib/admin';
-import { getDraft, publishDraft, PublishError, rejectDraft, saveDraft } from '@/lib/gathering';
+import { ChangedError, decide, getDraft, publishDraft, PublishError, rejectDraft, replaceDraft, seenOf } from '@/lib/gathering';
 import { loadPlaces } from '@/lib/places';
 import { pickAllowed, cleanText } from '@/lib/social-logic';
 import { siteConfig } from '@/lib/config';
@@ -29,6 +29,12 @@ export async function POST(req: NextRequest) {
     return see(req, `/${form.lang}/admin/queue`);
   }
 
+  // The page may have been open since before the morning job, or another editor was faster: never decide on what they did not see.
+  const read = JSON.stringify(d), was = cleanText(form.get('seenAs'), 160);
+  const changed = () => see(req, `${back}?error=changed&was=${encodeURIComponent(was)}`);
+  if (form.get('seen') !== seenOf(d)) return changed();
+  const save = async (to: string) => { decide(d); return (await replaceDraft(d.id, d, read)) ? see(req, to) : changed(); };
+
   // Apply the editor's fields.
   const lang = d.item.originalLanguage ?? 'ca';
   const i = d.item;
@@ -54,11 +60,12 @@ export async function POST(req: NextRequest) {
   if (i.lat != null) d.issues = d.issues.filter((x) => !x.startsWith('Location unknown'));
 
   if (action === 'publish') {
-    if (d.cancelledBy) { await saveDraft(d); return see(req, `${back}?error=cancelled`); }
-    try { await publishDraft(d, 'editor', now); }
-    catch (e) { if (e instanceof PublishError) { await saveDraft(d); return see(req, `${back}?error=location`); } throw e; }
+    if (d.cancelledBy?.length && form.get('confirm') !== 'yes') return save(`${back}?error=cancelled`);
+    if (i.lat == null) return save(`${back}?error=location`);
+    delete d.cancelledBy;
+    try { await publishDraft(d, 'editor', now, read); }
+    catch (e) { if (e instanceof ChangedError) return changed(); if (e instanceof PublishError) return see(req, `${back}?error=location`); throw e; }
     return see(req, `/${form.lang}/admin/queue`);
   }
-  await saveDraft(d);
-  return see(req, back);
+  return save(back);
 }

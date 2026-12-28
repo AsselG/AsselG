@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isLang, pick, t, LOCALES } from '@/lib/i18n';
 import { loadCatalogue } from '@/lib/catalogue';
-import { eventDays, eventTime, visibleItems } from '@/lib/filters';
+import { eventDays, eventTime, isExpired, visibleItems } from '@/lib/filters';
 import { filterContext } from '@/lib/server-context';
 import { groupById, memberOf, currentProfile } from '@/lib/session';
 import { profileById } from '@/lib/social';
@@ -24,6 +24,7 @@ export default async function NewPlan({ params, searchParams }: { params: Promis
   const me = await currentProfile();
   const friends = me ? (await Promise.all(me.friendIds.map(profileById))).filter((p): p is Profile => !!p) : [];
   const today = dateOf(ctx.now);
+  const over = !!item && isExpired(item, ctx.now);
   const own = item ? eventDays(item, today) : []; // an event: only the days it takes place
   const days = own.length ? own : Array.from({ length: 15 }, (_, n) => addDays(today, n));
   const fmt = new Intl.DateTimeFormat(LOCALES[lang], { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -36,7 +37,7 @@ export default async function NewPlan({ params, searchParams }: { params: Promis
         <p>{t(lang, 'planIntro')}</p>
       </div>
       {sp.error && <p className="alert danger" role="alert">{t(lang, 'needName')}</p>}
-      <form className="panel form" method="post" action="/api/plans">
+      {over ? <p className="alert danger" role="alert" data-testid="plan-over"><span><strong>{pick(item!.title, lang, item!.originalLanguage)}</strong>: {t(lang, 'planOver')}</span></p> : <form className="panel form" method="post" action="/api/plans">
         <input type="hidden" name="lang" value={lang} />
         {item && <input type="hidden" name="item" value={item.id} />}
         {member && group && <input type="hidden" name="group" value={group.id} />}
@@ -81,7 +82,7 @@ export default async function NewPlan({ params, searchParams }: { params: Promis
           </>
         )}
         <button className="btn" type="submit">{t(lang, 'createPlan')}</button>
-      </form>
+      </form>}
     </div>
   );
 }

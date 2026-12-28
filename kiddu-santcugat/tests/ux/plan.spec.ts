@@ -41,3 +41,12 @@ test('friends are told when the event was taken off, and its link explains', asy
   expect(gone!.status()).toBe(404);
   await expect(page.getByTestId('item-gone')).toContainText('no longer');
 });
+
+test('a pin with a number is big enough for a thumb (round 8, m4)', async ({ page }) => {
+  await page.goto('/en'); await page.locator('.leaflet-container').waitFor();
+  const size = await page.evaluate(() => { // the class the map uses, whether or not the examples share a point
+    const e = document.createElement('div'); e.className = 'pin-tap'; e.innerHTML = '<div class="pin many">3</div>'; document.body.append(e);
+    const r = e.getBoundingClientRect(); return [r.width, r.height];
+  });
+  expect(size).toEqual([44, 44]);
+});

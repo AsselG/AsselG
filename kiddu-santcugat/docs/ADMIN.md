@@ -15,9 +15,12 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
    - *Cancelled or postponed in the title:* off the site at once, however many there are and whatever another feed says. Only the page that cancelled it can bring it back.
    - *Mentioned in the text* ("Avís (04/11/2026): l'acte s'anul·la"): off the site and into the queue, for an editor to read.
    - *Gone from the feed without a word:* withdrawn, and back if it is listed again. If most of a feed disappears at once that is a fault: nothing is taken off and the source shows an error.
-   - *Corrected by an editor:* the correction stays. If the day, time or place later changes at the source, it leaves the site and the editor is asked again.
-   - *Removed or rejected by an editor:* it never comes back by itself. A button pressed while the job runs wins over the job.
-   - *Its source was switched off:* events that published themselves go to the queue.
+   - *Decided by an editor* (published, corrected, saved): Kiddu remembers what the source said at that moment. As soon as the source says something else (day, time, place, or a new or changed notice in the text) the event leaves the site and the editor is asked again.
+   - *Removed or rejected by an editor:* it never comes back by itself, also when it moves to a later day. A button pressed while the job runs wins over the job.
+   - *A review page left open:* if the event changed meanwhile, Publish and Save do nothing and the page shows what it says now.
+   - *Cancelled, but the organiser told you it does take place:* tick the box on the review page and publish. It stays until the source says something new.
+   - *Two entries with the same title, time and place* are two events. If the editor refused the first, the second is refused too.
+   - *Its source was switched off:* its events go to the queue once, also those an editor published, because nobody would notice a cancellation. What the editor then publishes stays.
 7. **Publishing:** with `publishing.auto_publish: false` (pilot default) everything waits in the review queue. With it on, only drafts with confidence ≥ `auto_publish_min_confidence`, no issues and a known place publish themselves (marked "auto"). What an editor changed is never overwritten, and what an editor took off never comes back by itself.
 8. **Cost guard:** when this month's AI spend reaches `ai.monthly_budget_eur`, the pipeline stops calling the AI and only does freshness checks; the dashboard shows an alert.
 

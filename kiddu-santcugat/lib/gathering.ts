@@ -7,8 +7,10 @@ import type { Item, Lang } from './types';
 export type DraftItem = Omit<Item, 'lat' | 'lng'> & { lat: number | null; lng: number | null };
 export interface SourceRef {
   sourceId: string; url: string; excerpt: string; fetchedAt: string;
-  /** Day, time and place as this source last gave them: when they change after an editor's correction, the editor is asked again. */
+  /** What this source last said about when, where and whether it takes place (pipeline/feeds.ts factsOf). */
   facts?: string;
+  /** Until when it lasts, as this source last said; an editor may have corrected the item to something else. */
+  until?: string;
 }
 export interface Evidence { title: string | null; date: string | null; price: string | null; age: string | null; place: string | null }
 
@@ -24,8 +26,12 @@ export interface Draft {
   held?: boolean;
   /** The source's own numbers for this event: titles, times and places change, these do not. */
   feedIds?: string[];
-  /** Page that said it is cancelled. Only that page can take it back. */
-  cancelledBy?: string;
+  /** Pages that say it is cancelled. Only those pages can take it back. */
+  cancelledBy?: string[];
+  /** What each source (by page) said when an editor decided. When a source says something else, the editor is asked again. */
+  decided?: Record<string, string>;
+  /** Its source is switched off, so nobody would notice a cancellation: the editor was told. */
+  unread?: boolean;
 }
 
 export interface SourceResult {
@@ -107,12 +113,22 @@ export function itemOf(d: Draft, origin: 'auto' | 'editor', now: string): Item {
   if (d.item.lat == null || d.item.lng == null) throw new PublishError('needs a location');
   return { ...d.item, lat: d.item.lat, lng: d.item.lng, id: itemIdOf(d.id), status: 'published', origin, sources: d.sources.map((s) => s.url), lastChecked: origin === 'auto' ? d.item.lastChecked : dateOf(now) };
 }
+/** Remembers what the sources said at the moment of an editor's decision. Unknown (older drafts) counts as "look again". */
+export const decide = (d: Draft) => { d.decided = Object.fromEntries(d.sources.map((s) => [s.url, s.facts ?? ''])); };
+/** Changes whenever the source says something else, or somebody else changed the draft: an old page must not decide on a new draft. */
+export const seenOf = (d: Draft) => {
+  const { lastChecked: _, ...item } = d.item; // the day it was read changes every morning
+  return createHash('sha1').update(JSON.stringify([d.status, item, d.issues, d.cancelledBy, d.sources.map((s) => [s.url, s.excerpt])])).digest('hex').slice(0, 16);
+};
+export class ChangedError extends Error {}
+
 // In all three the draft (the decision) is written before the public item, so a run at the same moment sees the decision first.
-export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: string): Promise<Item> {
+/** `was`: the draft as the caller read it (JSON); if it changed since, nothing is published (ChangedError). */
+export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: string, was?: string): Promise<Item> {
   const item = itemOf(d, origin, now);
   d.status = 'published'; d.origin = origin; d.updatedAt = now;
-  if (origin === 'editor') { d.held = undefined; d.issues = d.issues.filter((x) => !x.startsWith(ASK)); }
-  await saveDraft(d);
+  if (origin === 'editor') { d.held = undefined; d.issues = d.issues.filter((x) => !x.startsWith(ASK)); decide(d); }
+  if (was === undefined) await saveDraft(d); else if (!(await replaceDraft(d.id, d, was))) throw new ChangedError('changed meanwhile');
   await saveItem(item);
   return item;
 }

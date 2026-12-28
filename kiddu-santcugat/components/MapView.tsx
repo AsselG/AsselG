@@ -42,9 +42,10 @@ function planIcon(title: string) {
 function groupIcon(group: CardView[], selected: boolean, label: string) {
   return L.divIcon({
     className: '',
-    html: `<div class="pin many t-${group[0].themes[0]}${selected ? ' selected' : ''}" data-testid="pin-group" aria-label="${esc(label)}">${group.length}</div>`,
-    iconSize: [36, 36],
-    iconAnchor: [18, 18],
+    // The round pin is 36 px; the tap area around it 44.
+    html: `<div class="pin-tap" data-testid="pin-group" aria-label="${esc(label)}"><div class="pin many t-${group[0].themes[0]}${selected ? ' selected' : ''}">${group.length}</div></div>`,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
   });
 }
 

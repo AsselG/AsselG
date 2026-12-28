@@ -189,7 +189,104 @@ describe('smaller ones', () => {
     await publishDraft({ ...(await draftOf('Circ')), edited: true }, 'editor', '2026-12-28T09:00');
     const j = JSON.parse(all); j.areas['sant-cugat'][0].enabled = false; writeFileSync(file, JSON.stringify(j));
     try { await runPipeline({ area: 'sant-cugat', ai: false, now: D2, tidy: true }); } finally { writeFileSync(file, all); }
-    expect(await shown()).toEqual(['Circ', 'Reis']);
-    expect((await draftOf('Contes')).status).toBe('pending');
+    expect(await shown(), 'also what an editor published (round 8, m5)').toEqual(['Reis']);
+    expect([(await draftOf('Contes')).status, (await draftOf('Circ')).status]).toEqual(['pending', 'pending']);
+  });
+});
+
+/** Independent review round 8: a decision belongs to what the source said when it was taken. */
+describe('a decision is tied to what the source said', () => {
+  const editor = async (title: string, change: Record<string, unknown> = {}, now = D2) => { const d = await draftOf(title); await publishDraft({ ...d, edited: true, item: { ...d.item, ...change } }, 'editor', now); };
+  it.each([true, false])('a second notice in the text asks the editor again (M2, auto-publish %s)', async (auto) => {
+    allow(auto); kids = [{ title: 'Contes', guid: '7', desc: 'Avís (28/12/2026): canvi de lloc.' }]; await run(); await editor('Contes');
+    await run(D2); expect(await on('Contes'), 'nothing new was said').toHaveLength(1);
+    kids[0].desc += " Avís (30/12/2026): L'acte s'anul·la!"; await run(D3);
+    expect(await on('Contes')).toEqual([]); expect((await draftOf('Contes')).status).toBe('pending');
+    await run('2026-12-31T04:00'); expect(await on('Contes'), 'still waiting for the editor').toEqual([]);
+    await editor('Contes', {}, '2026-12-31T09:00'); await run('2027-01-01T04:00'); expect(await on('Contes')).toHaveLength(1);
+  });
+  it('also when the first text only spoke about refunds (M2)', async () => {
+    kids = [{ title: 'Contes', guid: '7', desc: "En cas de cancel·lació es retornarà l'import." }]; await run(); await editor('Contes');
+    kids[0].desc = "L'acte s'anul·la. En cas de cancel·lació es retornarà l'import."; await run(D2); expect(await on('Contes')).toEqual([]);
+  });
+  it('an older draft without stored facts: the first reading is looked at again (M1)', async () => {
+    allow(false); kids = [{ title: 'Contes' }]; await run();
+    const old = await draftOf('Contes'); delete old.feedIds; for (const x of old.sources) { delete x.facts; delete x.until; } await store().set(`draft:${old.id}`, old);
+    await editor('Contes'); kids = [{ title: 'Contes', guid: '7', desc: "Avís (20/12/2026): L'acte s'anul·la!" }];
+    await run(D2); expect(await on('Contes')).toEqual([]);
+  });
+  it.each(['reject', 'correct', 'take off'])('%s, then it moves to a later day: the decision is remembered (M3)', async (what) => {
+    kids = [{ title: 'Contes', guid: '7' }]; await run(); const g = await import('../../lib/gathering');
+    if (what === 'reject') await g.rejectDraft(await draftOf('Contes'), 'not for families', D2);
+    else if (what === 'correct') await editor('Contes', { start: '2027-01-05T17:00' });
+    else await unpublish(`s-${(await draftOf('Contes')).id}`, D2);
+    kids[0].day = '12/01/2027'; await run(D3);
+    for (const day of ['06', '07', '08']) { await run(`2027-01-${day}T04:00`); expect(await on('Contes'), `${what}, ${day} January`).toEqual([]); }
+    expect(await listDrafts()).toHaveLength(1);
+    await run('2027-01-13T04:00'); expect(await listDrafts(), 'really over: forgotten').toHaveLength(0);
+  });
+  it('the decision also survives a postponement in the title and a morning without the feed (M3)', async () => {
+    kids = [{ title: 'Contes', guid: '7' }, { title: 'Circ', guid: '8' }]; await run(); const g = await import('../../lib/gathering');
+    for (const x of ['Contes', 'Circ']) await g.rejectDraft(await draftOf(x), 'no', D2);
+    kids = [{ title: 'AJORNAT Contes', guid: '7', day: '12/01/2027' }, { title: 'Circ', guid: '8' }]; await run('2027-01-05T04:00');
+    down = true; await run('2027-01-06T04:00'); down = false;
+    kids = [{ title: 'Contes', guid: '7', day: '12/01/2027' }, { title: 'Circ', guid: '8', day: '12/01/2027' }]; await run('2027-01-07T04:00');
+    expect(await shown()).toEqual([]);
+  });
+  it.each(['one by one', 'both at once'])('cancelled in two feeds and listed again, %s: it is back the same morning (m2)', async (order) => {
+    const e = { title: 'Taller de robots', guid: '7' }, off = { ...e, title: 'CANCEL·LAT Taller de robots' };
+    kids = [e]; town = [e, { title: 'Reis', guid: 'r' }]; await run();
+    kids = [off]; town = [off, { title: 'Reis', guid: 'r' }]; await run(D2); expect(await on('robots')).toEqual([]);
+    if (order === 'one by one') { town = [e, { title: 'Reis', guid: 'r' }]; await run(D3); expect(await on('robots'), 'one feed still says cancelled').toEqual([]); }
+    kids = [e]; town = [e, { title: 'Reis', guid: 'r' }]; await run('2026-12-31T04:00'); expect(await on('robots')).toHaveLength(1);
+    await run('2027-01-01T04:00'); expect(await on('robots')).toHaveLength(1);
+  });
+  it('an editor may publish it although the title says cancelled, until the source says something new (m2)', async () => {
+    kids = [{ title: 'Contes', guid: '7' }]; await run(); kids = [{ title: 'CANCEL·LAT Contes', guid: '7' }]; await run(D2);
+    const d = await draftOf('Contes'); delete d.cancelledBy; await publishDraft({ ...d, edited: true }, 'editor', D2);
+    await run(D3); expect(await on('Contes')).toHaveLength(1);
+    kids = [{ title: 'Contes', guid: '7' }]; await run('2026-12-31T04:00'); expect(await on('Contes'), 'the source agrees now').toHaveLength(1);
+    kids = [{ title: 'CANCEL·LAT Contes', guid: '7' }]; await run('2027-01-01T04:00'); expect(await on('Contes'), 'cancelled again: new').toEqual([]);
+  });
+  it('refused, then cancelled: an editor who changes their mind is still told', async () => {
+    kids = [{ title: 'Contes', guid: '7' }]; await run(); await (await import('../../lib/gathering')).rejectDraft(await draftOf('Contes'), 'no', D2);
+    kids = [{ title: 'CANCEL·LAT Contes', guid: '7' }]; await run(D2);
+    expect((await draftOf('Contes')).status).toBe('rejected'); expect((await draftOf('Contes')).cancelledBy).toHaveLength(1);
+    kids = [{ title: 'Contes', guid: '7' }]; await run(D3);
+    expect((await draftOf('Contes')).status).toBe('rejected'); expect((await draftOf('Contes')).cancelledBy).toBeUndefined();
+  });
+  it('two entries with the same title, time and place stay two (m3)', async () => {
+    kids = [{ title: 'Contes', guid: '1' }, { title: 'Contes', guid: '2' }]; await run();
+    kids = [{ title: 'Contes', guid: '1' }, { title: 'Contes', guid: '2', hora: '17:00' }]; await run(D2);
+    expect((await on('Contes')).sort()).toEqual(['2027-01-05T11:00', '2027-01-05T17:00']);
+    await editor('Contes'); await run(D3); expect(await on('Contes')).toHaveLength(2);
+    kids[0].title = 'CANCEL·LAT Contes'; await run('2026-12-31T04:00'); expect(await on('Contes'), 'only the cancelled one goes').toEqual(['2027-01-05T17:00']);
+  });
+  it('a second entry just like one the editor refused does not publish itself (m3)', async () => {
+    kids = [{ title: 'Contes', guid: '1' }]; await run(); await (await import('../../lib/gathering')).rejectDraft(await draftOf('Contes'), 'no', D2);
+    kids.push({ title: 'Contes', guid: '2' }); await run(D2); await run(D3); expect(await on('Contes')).toEqual([]);
+  });
+  it.each([true, false])('a day corrected to a later one stays until then; the feed still lists it: %s (m6)', async (stays) => {
+    kids = [{ title: 'Contes', guid: '7' }, ...many(3).map((e) => ({ ...e, day: '20/01/2027' }))]; await run(); await editor('Contes', { start: '2027-01-07T11:00' });
+    await run('2027-01-05T04:00'); if (!stays) kids.shift();
+    await run('2027-01-06T04:00'); expect(await on('Contes')).toEqual(['2027-01-07T11:00']);
+    if (stays) { kids[0].desc = "Avís (06/01/2027): L'acte s'anul·la!"; await run('2027-01-07T04:00'); expect(await on('Contes')).toEqual([]); }
+  });
+  it('more words for cancelled (m7)', async () => {
+    const { isCancelled } = await import('../../pipeline/feeds');
+    for (const x of ['CANCE\u0140LAT Contes', 'CANCE\u013FLAT Contes', 'Contes (cancelled)', 'DESCONVOCAT Contes', 'NO ES FARÀ: Contes', 'Contes: queda sense efecte', 'No se hará: Cuentos', 'Contes: no tindrà lloc']) expect(isCancelled(x), x).toBe(true);
+    for (const x of ['Teatre de suspens', 'Efectes especials', 'Contes al vol']) expect(isCancelled(x), x).toBe(false);
+    kids = [{ title: 'Contes', desc: 'Canvi de data: es farà el dia 7' }]; await run(); expect(await on('Contes')).toEqual([]);
+  });
+  it('a public item somebody changed during the run is left as they left it (m9)', async () => {
+    kids = [{ title: 'Contes' }]; await run(); const g = await import('../../lib/gathering'), it0 = (await listItems())[0];
+    onRead = () => g.changeItems([{ ...it0, price: 99 }]); await run(D2);
+    expect((await listItems())[0].price).toBe(99);
+    onRead = () => g.changeItems([], [it0.id]); await run(D3); expect(await listItems(), 'not put back in the same run').toHaveLength(0);
+  });
+  it('an editor who confirms an event of a source that is switched off is not asked every morning (m5)', async () => {
+    const file = process.env.KIDDU_SOURCES_PATH!, all = readFileSync(file, 'utf8'), j = JSON.parse(all); kids = [{ title: 'Contes' }]; town = [{ title: 'Reis' }]; await run();
+    j.areas['sant-cugat'][0].enabled = false; writeFileSync(file, JSON.stringify(j)); const tidy = (now: string) => runPipeline({ area: 'sant-cugat', ai: false, now, tidy: true });
+    try { await tidy(D2); expect(await on('Contes')).toEqual([]); await editor('Contes'); await tidy(D3); expect(await on('Contes')).toHaveLength(1); } finally { writeFileSync(file, all); }
   });
 });

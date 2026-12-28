@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isLang } from '@/lib/i18n';
 import { requireAdmin } from '@/lib/admin';
-import { firstText, getDraft, listDrafts, type Evidence } from '@/lib/gathering';
+import { firstText, getDraft, listDrafts, seenOf, type Evidence } from '@/lib/gathering';
 import { loadPlaces } from '@/lib/places';
 import { siteConfig } from '@/lib/config';
 import AdminNav from '@/components/AdminNav';
@@ -33,6 +33,7 @@ export default async function Review({ params, searchParams }: { params: Promise
   const sp = await searchParams;
   const pending = await listDrafts('pending');
   const i = d.item;
+  const seenAs = [i.start?.replace('T', ' '), i.placeName, d.status].filter(Boolean).join(', ');
   const themes = siteConfig().themes;
   const places = loadPlaces();
   const allText = d.sources.map((s) => s.excerpt).join('\n').toLowerCase().replace(/\s+/g, ' ');
@@ -44,7 +45,8 @@ export default async function Review({ params, searchParams }: { params: Promise
     <div className="stack">
       <AdminNav lang={lang} active="queue" pending={pending.length} />
       {sp.error === 'location' && <p className="alert danger" role="alert" data-testid="admin-error">This draft needs a location for the map: choose a known place or enter coordinates.</p>}
-      {sp.error === 'cancelled' && <p className="alert danger" role="alert" data-testid="admin-error">Not published: its source says this event is cancelled. It comes back by itself if the source lists it again.</p>}
+      {sp.error === 'cancelled' && <p className="alert danger" role="alert" data-testid="admin-error">Not published: its source says this event is cancelled. If you checked with the organiser that it does take place, tick the box and publish.</p>}
+      {sp.error === 'changed' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: this event changed while your page was open. You were looking at: {sp.was || 'an older version'}. Now: {seenAs}. Read the source text again and decide.</p>}
       {sp.error === 'reason' && <p className="alert danger" role="alert" data-testid="admin-error">Write a reason to reject it.</p>}
       <div className="page-head">
         <h1>{firstText(i.title)}</h1>
@@ -61,6 +63,7 @@ export default async function Review({ params, searchParams }: { params: Promise
       <div className="review-grid">
         <form className="panel form" method="post" action="/api/admin/draft" style={{ maxWidth: 'none' }}>
           <input type="hidden" name="lang" value={lang} /><input type="hidden" name="id" value={d.id} />
+          <input type="hidden" name="seen" value={seenOf(d)} /><input type="hidden" name="seenAs" value={seenAs} />
           {field('title', 'Title', firstText(i.title))}
           <div className="field"><label htmlFor="summary">Summary (AI, in its own words)</label><textarea id="summary" name="summary" rows={3} defaultValue={firstText(i.description)} /></div>
           <fieldset className="checks"><legend>Themes</legend>{themes.map((t) => <label key={t}><input type="checkbox" name="themes" value={t} defaultChecked={i.themes.includes(t as never)} />{t}</label>)}</fieldset>
@@ -75,6 +78,7 @@ export default async function Review({ params, searchParams }: { params: Promise
           <div className="row">{field('placeName', 'Place name', i.placeName)}{field('address', 'Address', i.address)}{field('town', 'Town', i.town)}</div>
           <div className="row">{field('lat', 'Latitude', i.lat, 'number')}{field('lng', 'Longitude', i.lng, 'number')}</div>
           {field('bookingUrl', 'Booking link', i.bookingUrl, 'url')}
+          {!!d.cancelledBy?.length && <label className="check-line"><input type="checkbox" name="confirm" value="yes" /> Its source says cancelled. I checked with the organiser: it does take place.</label>}
           <div className="answers">
             <button className="btn" type="submit" name="action" value="publish">Publish</button>
             <button className="btn secondary" type="submit" name="action" value="save">Save draft</button>
