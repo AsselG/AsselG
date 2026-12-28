@@ -11,16 +11,18 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
 3. **Extraction:** Claude Haiku 5.5 (config `ai.extraction_model`) returns a strict JSON structure. If the output is broken, the page is retried once with Claude Sonnet 5.5 (`ai.escalation_model`), then given up.
 4. **Our own checks (the AI is never trusted on its word):** every fact must come with a short quote that we find on the page; past events are dropped; impossible ages and prices are dropped; the venue must match a known place (data/places.json) to get map coordinates. The result is a confidence score and a list of issues.
 5. **Dedupe:** the same title + start + place from two websites becomes one draft with two sources. Rejected drafts are remembered and never queued again.
-6. **After publishing:** an event is recognised by the town hall's own number, so a new title, time or place updates it.
-   - *Cancelled or postponed in the title:* off the site at once, however many there are and whatever another feed says. Only the page that cancelled it can bring it back.
-   - *Mentioned in the text* ("Avís (04/11/2026): l'acte s'anul·la"): off the site and into the queue, for an editor to read.
-   - *Gone from the feed without a word:* withdrawn, and back if it is listed again. If most of a feed disappears at once that is a fault: nothing is taken off and the source shows an error.
-   - *Decided by an editor* (published, corrected, saved): Kiddu remembers what the source said at that moment. As soon as the source says something else (day, time, place, or a new or changed notice in the text) the event leaves the site and the editor is asked again.
-   - *Removed or rejected by an editor:* it never comes back by itself, also when it moves to a later day. A button pressed while the job runs wins over the job.
-   - *A review page left open:* if the event changed meanwhile, Publish and Save do nothing and the page shows what it says now.
-   - *Cancelled, but the organiser told you it does take place:* tick the box on the review page and publish. It stays until the source says something new.
+6. **After publishing**, an event is recognised by the town hall's own number. Three rules (Assel, 28 Dec 2026):
+   1. *Nobody decided on it:* it follows the town hall by itself (title, day, time, place, price). When its text announces a change ("Avís", "es trasllada", "nou horari"...) it leaves the site and waits in the queue.
+   2. *An editor decided on it* (published, corrected, saved): **any** change in the town hall's entry, a typo too, takes it off the site and asks the editor again. The review page shows the town hall's version next to the draft; choose which one is right. So look at the queue often.
+   3. *Decisions are remembered* for months after the event is over (`pipeline.keep_decisions_days`, 180), because a postponed event often gets its new date late. What an editor refused or took off never comes back by itself.
+
+   And:
+   - *Cancelled or postponed in the title:* off the site at once, however many there are. Only the page that said so can take it back. If a page drops it while another lists it as usual, the editor is asked.
+   - *Gone from the feed:* taken off, and back if it is listed again. If most of a feed disappears at once that is a fault: nothing is taken off and the source shows an error.
+   - *Both are under "Taken off by the source"* in the queue. If the organiser tells you it does take place, tick the box and publish. It stays until the source says something new.
+   - *Its source was switched off:* its events go to the queue once, because nobody would notice a cancellation. What the editor then publishes stays.
+   - *A review page left open:* if the event changed meanwhile, nothing is saved. A button pressed while the job runs wins over the job.
    - *Two entries with the same title, time and place* are two events. If the editor refused the first, the second is refused too.
-   - *Its source was switched off:* its events go to the queue once, also those an editor published, because nobody would notice a cancellation. What the editor then publishes stays.
 7. **Publishing:** with `publishing.auto_publish: false` (pilot default) everything waits in the review queue. With it on, only drafts with confidence ≥ `auto_publish_min_confidence`, no issues and a known place publish themselves (marked "auto"). What an editor changed is never overwritten, and what an editor took off never comes back by itself.
 8. **Cost guard:** when this month's AI spend reaches `ai.monthly_budget_eur`, the pipeline stops calling the AI and only does freshness checks; the dashboard shows an alert.
 

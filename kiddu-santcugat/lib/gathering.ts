@@ -1,14 +1,20 @@
 import { createHash } from 'node:crypto';
 import { store } from './store';
+import { distanceKm } from './geo';
+import { loadPlaces, matchPlace, norm } from './places';
 import { dateOf } from './time';
 import type { Item, Lang } from './types';
 
 /** What the AI found, after our own checks. Same shape as a public Item, but the location may still be unknown. */
 export type DraftItem = Omit<Item, 'lat' | 'lng'> & { lat: number | null; lng: number | null };
+/** `start` at 00:00: the source gave no time. No title: it says cancelled. */
+export type Says = { title?: string } & Partial<Pick<DraftItem, 'start' | 'end' | 'placeName' | 'address' | 'lat' | 'lng' | 'price' | 'ageMin' | 'ageMax'>>;
 export interface SourceRef {
   sourceId: string; url: string; excerpt: string; fetchedAt: string;
-  /** What this source last said about when, where and whether it takes place (pipeline/feeds.ts factsOf). */
+  /** Fingerprint of everything this source last said about the event (pipeline/feeds.ts factsOf). */
   facts?: string;
+  /** The facts themselves, to show next to what an editor wrote. */
+  says?: Says;
   /** Until when it lasts, as this source last said; an editor may have corrected the item to something else. */
   until?: string;
 }
@@ -28,6 +34,8 @@ export interface Draft {
   feedIds?: string[];
   /** Pages that say it is cancelled. Only those pages can take it back. */
   cancelledBy?: string[];
+  /** An editor checked that it takes place although its source says cancelled. */
+  confirmed?: boolean;
   /** What each source (by page) said when an editor decided. When a source says something else, the editor is asked again. */
   decided?: Record<string, string>;
   /** Its source is switched off, so nobody would notice a cancellation: the editor was told. */
@@ -120,6 +128,41 @@ export const seenOf = (d: Draft) => {
   const { lastChecked: _, ...item } = d.item; // the day it was read changes every morning
   return createHash('sha1').update(JSON.stringify([d.status, item, d.issues, d.cancelledBy, d.sources.map((s) => [s.url, s.excerpt])])).digest('hex').slice(0, 16);
 };
+const when = (i: Says) => (i.start ? `${i.start.slice(11) === '00:00' ? `${i.start.slice(0, 10)} (no time given)` : i.start.replace('T', ' ')}${i.end ? ` to ${i.end.replace('T', ' ')}` : ''}` : 'no date');
+const ages = (i: Says) => (i.ageMin == null && i.ageMax == null ? 'not given' : `${i.ageMin ?? 0} to ${i.ageMax ?? '…'}`);
+/** "Pl. Joan Borràs" is "Plaça de Joan Borràs" (data/places.json). */
+const samePlace = (a: string, b: string) => { const known = (x: string) => matchPlace(loadPlaces(), x)?.id; return norm(a) === norm(b) || (!!known(a) && known(a) === known(b)); };
+/** What can differ between an editor's version and the source's. `same`: nothing to choose (also when the source does not say). */
+const GROUPS: { key: string; label: string; show: (i: Says) => string; same: (theirs: Says, mine: Says) => boolean; take: (theirs: Says) => Partial<DraftItem> }[] = [
+  { key: 'title', label: 'Title', show: (i) => i.title ?? '', same: (a, b) => a.title === undefined || norm(a.title) === norm(b.title ?? ''), take: () => ({}) },
+  { key: 'when', label: 'When', show: when, take: (a) => ({ start: a.start, end: a.end }),
+    same: (a, b) => (a.start?.slice(11) === '00:00' ? a.start.slice(0, 10) === b.start?.slice(0, 10) : a.start === b.start && (a.end ?? '') === (b.end ?? '')) },
+  { key: 'where', label: 'Where', show: (i) => `${i.placeName ?? 'no place given'}${i.lat == null ? ' (not on the map)' : ''}`,
+    same: (a, b) => samePlace(a.placeName ?? '', b.placeName ?? '') && (a.lat == null || a.lng == null || (b.lat != null && b.lng != null && distanceKm(a.lat, a.lng, b.lat, b.lng) < 0.15)),
+    take: (a) => ({ placeName: a.placeName, address: a.address, lat: a.lat ?? null, lng: a.lng ?? null }) },
+  { key: 'price', label: 'Price', show: (i) => (i.price == null ? 'not given' : `€${i.price}`), same: (a, b) => a.price == null || a.price === b.price, take: (a) => ({ price: a.price }) },
+  { key: 'age', label: 'Age', show: ages, same: (a, b) => (a.ageMin == null && a.ageMax == null) || (a.ageMin === b.ageMin && a.ageMax === b.ageMax), take: (a) => ({ ageMin: a.ageMin, ageMax: a.ageMax }) },
+];
+export interface Difference { key: string; label: string; mine: string; theirs: { label: string; says: Says }[] }
+/** Where the draft (as an editor left it) and its sources say something else now. An editor chooses before publishing. */
+export function differences(d: Draft): Difference[] {
+  const mine: Says = { ...d.item, title: firstText(d.item.title) };
+  return GROUPS.flatMap((g) => {
+    const theirs = d.sources.flatMap((s) => (s.says && !g.same(s.says, mine) ? [{ label: g.show(s.says), says: s.says }] : []));
+    const unique = theirs.filter((t, n) => theirs.findIndex((x) => x.label === t.label) === n);
+    return unique.length ? [{ key: g.key, label: g.label, mine: g.show(mine), theirs: unique }] : [];
+  });
+}
+/** Puts the source's version of one difference into the draft. */
+export function takeTheirs(d: Draft, key: string, says: Says) {
+  if (key === 'title') d.item.title = { [d.item.originalLanguage ?? 'ca']: says.title! };
+  else Object.assign(d.item, GROUPS.find((g) => g.key === key)!.take(says));
+}
+/** When and where, in one line: as the sources say now, or the draft itself when they do not say. */
+export const nowSays = (d: Draft) => {
+  const all = d.sources.flatMap((s) => (s.says ? [s.says] : []));
+  return [...new Set((all.length ? all : [{ start: d.item.start, end: d.item.end, placeName: d.item.placeName }]).map((i) => `${when(i)}, ${i.placeName ?? 'no place given'}`))].join(' / ');
+};
 export class ChangedError extends Error {}
 
 // In all three the draft (the decision) is written before the public item, so a run at the same moment sees the decision first.
@@ -127,7 +170,7 @@ export class ChangedError extends Error {}
 export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: string, was?: string): Promise<Item> {
   const item = itemOf(d, origin, now);
   d.status = 'published'; d.origin = origin; d.updatedAt = now;
-  if (origin === 'editor') { d.held = undefined; d.issues = d.issues.filter((x) => !x.startsWith(ASK)); decide(d); }
+  if (origin === 'editor') { d.held = undefined; if (!d.cancelledBy?.length) d.confirmed = undefined; d.issues = d.issues.filter((x) => !x.startsWith(ASK)); decide(d); }
   if (was === undefined) await saveDraft(d); else if (!(await replaceDraft(d.id, d, was))) throw new ChangedError('changed meanwhile');
   await saveItem(item);
   return item;
@@ -136,16 +179,19 @@ export async function publishDraft(d: Draft, origin: 'auto' | 'editor', now: str
 /** Issues that ask the editor to look again; publishing answers them. */
 export const ASK = 'Check: ';
 
+/** The last day it takes place, for the editor or for any source: a refused event that moved to next week is not over. */
+export const lastDay = (d: Draft) => [d.item.end ?? d.item.start ?? '', ...d.sources.map((x) => x.until ?? '')].sort().pop()!.slice(0, 10);
+
 /** An editor takes an item off the public site; the draft goes back to the queue and stays there until an editor decides. */
 export async function unpublish(itemId: string, now: string) {
   const d = await getDraft(itemId.replace(/^s-/, ''));
-  if (d) { d.status = 'pending'; d.origin = undefined; d.held = true; d.updatedAt = now; await saveDraft(d); }
+  if (d) { d.status = 'pending'; d.origin = undefined; d.held = true; d.confirmed = undefined; d.updatedAt = now; await saveDraft(d); }
   await deleteItem(itemId);
 }
 
 /** Never shown to families, also when it had already published itself. */
 export async function rejectDraft(d: Draft, reason: string, now: string) {
-  d.status = 'rejected'; d.rejectReason = reason; d.updatedAt = now;
+  d.status = 'rejected'; d.rejectReason = reason; d.confirmed = undefined; d.updatedAt = now;
   await saveDraft(d);
   await deleteItem(itemIdOf(d.id));
 }

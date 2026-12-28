@@ -18,6 +18,7 @@ pipeline:
   missing_guard_share: 0.5      # ...and more than this share at once is broken: nothing is taken off
   playground_near_km: 0.06      # a playground without a name takes the name of a park this close
   same_place_km: 0.3            # the same name this close is the same place
+  keep_decisions_days: 180      # how long an editor's decision is remembered after the event is over
 ```
 
 Two fixed numbers in the code are not in config; say so if you want them there: the map splits a numbered pin from zoom 16 (street level),
@@ -75,6 +76,10 @@ Feature: Real events and places, every morning
 ```
 
 ## Decided by Assel, 28 December 2026
+After an editor decides on an event, any change in the town hall's entry takes it off the site and asks the editor again; the review page shows
+both versions; decisions are remembered for months. Events nobody decided on keep following the town hall by themselves, except when the text
+announces a change.
+
 Public parks, squares and playgrounds are open to everyone, so they show on whatever day a parent picks, even without listed hours. Hours that
 are listed still count, and other places without hours (a library, a museum) show only under "Any time". Optional line for feature 02:
 ```gherkin

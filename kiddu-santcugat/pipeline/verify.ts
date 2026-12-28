@@ -8,11 +8,7 @@ const squash = (s: string) => s.normalize('NFC').toLowerCase().replace(/[’‘`
 /** A quote counts only if it appears in the page text (ignoring case and spacing). */
 export const quoteFound = (quote: string | null, pageText: string) => !!quote && squash(pageText).includes(squash(quote));
 
-export interface Verified {
-  item: DraftItem; evidence: Evidence; issues: string[]; confidence: number; rejectReason?: string;
-  /** The source's text when it mentions a cancellation or a change; never shown to families. */
-  notice?: string;
-}
+export interface Verified { item: DraftItem; evidence: Evidence; issues: string[]; confidence: number; rejectReason?: string }
 
 /**
  * Our own checks on what the model returned. The model's word is never enough:

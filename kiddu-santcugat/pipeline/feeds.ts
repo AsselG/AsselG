@@ -59,20 +59,33 @@ const OUTDOOR = /^(placa|pl|parc|jardins|carrer|c|avinguda|av|rambla|platja|bosc
 const OUTDOOR_TITLE = /\b(cavalcada|ruta|rutes|passejada|excursio|trenet)\b/;
 
 /** "Cancelled" or "postponed" in Catalan and Spanish, on text without accents or signs: "CANCEL·LAT" is "cancel lat". Not "suspens" (a thriller). */
-const CANCELLED = /\b(?:s |es )?(?:cancel l|cancell?a|anul l|anull?a|ajorna|aplaza|pospos|pospon|pospues|suspes|suspen\b|suspend|desconvoc|cancell?ed\b|no es (?:fara|celebrara)\b|no se (?:hara|celebrara)\b|no tindra lloc|no tendra lugar|sense efecte\b|sin efecto\b)\w*/g;
-/** The town hall announces changes inside the text: "Avís (04/11/2026): L'acte s'anul·la". */
-const NOTICE = /\bavis \d|\bcanvi (?:de |d )(?:data|dia|hora|horari|lloc|espai|ubicacio)\b|\bcambio de (?:fecha|dia|hora|horario|lugar)\b/;
+const CANCELLED = /\b(?:s |es )?(?:cancel l|cancell?a|anul l|anull?a|ajorna|aplaza|pospos|pospon|pospues|suspes|suspen\b|suspend|desconvoc|cancell?ed\b|no es (?:fara|celebrara)\b|no se (?:hara|celebrara)\b|no es dura a terme|no se (?:realizara|llevara a cabo)|no tindra lloc|no tendra lugar|sense efecte\b|sin efecto\b)\w*/g;
+/**
+ * Changes announced inside the text, for events that published themselves (once an editor has decided, any change counts).
+ * "Avís" with its accent, or followed by a sign: "avis" are grandparents. "Atenció" only as a heading.
+ */
+const NOTICE = /\bes trasllada|\btraslladat|\bse traslada|\btrasladad[oa]\b|\bpassa a (?:les|fer|ser|el dia)\b|\bno es fa\b|\bno es podra fer\b|\bnou (?:horari|lloc|espai|dia)\b|\bnova (?:data|hora|ubicacio|localitzacio|adreca)\b|\bnuev[oa] (?:horario|hora|fecha|lugar|ubicacion)\b|\bcanvi (?:de |d )(?:data|dia|hora|horari|lloc|espai|ubicacio)\b|\bcambio de (?:fecha|dia|hora|horario|lugar)\b/;
+const HEADING = /(?<!\p{L})(?:avís|aviso)(?!\p{L})|(?<!\p{L})(?:avis|atenci[oó]n?)\s*[:!(]/iu;
 /** NFKC: the old single letter "\u0140" counts as "l·". */
 const plain = (text: string) => norm(text.normalize('NFKC'));
+export const MENTIONED = `${ASK}the text mentions a cancellation or a change`;
 export const isCancelled = (title: string) => plain(title).search(CANCELLED) >= 0;
 /** The title an event had before it was cancelled, to find it again when the feed gives no number. */
 export const withoutCancelled = (title: string) => plain(title).replace(CANCELLED, ' ');
-/** Day, time and place, and the text once it announces a change: a second notice is news too. */
-export const factsOf = (v: Pick<Verified, 'item' | 'notice'>) => [v.item.start, v.item.end ?? '', norm(v.item.placeName ?? ''), v.notice ? createHash('sha1').update(v.notice).digest('hex').slice(0, 12) : ''].join('|');
+/**
+ * Everything the feed says about an event, as a fingerprint: after an editor's decision any change is shown to the editor again
+ * (Assel, 28 Dec 2026). Not counted: spaces, "cancelled" in the title (cancelledFacts), and less than about 100 metres on the map.
+ */
+export const factsOf = (f: FeedItem) => createHash('sha1').update(JSON.stringify([
+  withoutCancelled(f.title).replace(/\s+/g, ' ').trim(), ...[f.datainici, f.datafi, f.hora, f.lloc, f.description].map((x) => x.replace(/\s+/g, ' ').trim()),
+  coord(f.x)?.toFixed(3), coord(f.y)?.toFixed(3),
+])).digest('hex').slice(0, 16);
 /** The same, said by a title with "cancelled" in it. */
 export const cancelledFacts = (facts: string) => `cancelled|${facts}`;
-/** An event of one day lasts until it starts (then a feed may simply drop it); one of several days until its end. */
-export const untilOf = (i: { start?: string; end?: string }) => (i.end && i.end.slice(0, 10) > (i.start ?? '').slice(0, 10) ? i.end : i.start ?? '');
+/** The feed no longer lists it. */
+export const GONE = 'gone';
+/** An event of one day lasts until it starts (then a feed may simply drop it), without a time until its day is over; one of several days until its end. */
+export const untilOf = (i: { start?: string; end?: string }) => (i.end && i.end.slice(0, 10) > (i.start ?? '').slice(0, 10) ? i.end : (i.start ?? '').replace('T00:00', 'T23:59'));
 
 /** Builds a draft from a structured feed item. Facts come from the feed; the town hall's own text is not copied. */
 export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; defaultTown: string; keepPast?: boolean }): Verified {
@@ -93,8 +106,8 @@ export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; de
   const place = matchPlace(ctx.places, f.lloc);
   if (lat == null && place) { lat = place.lat; lng = place.lng; }
   if (lat == null) { issues.push('Location unknown: choose a place for the map'); confidence -= 0.25; }
-  const words = plain(`${f.lloc} ${f.description}`), notice = words.search(CANCELLED) >= 0 || NOTICE.test(words) ? words : undefined;
-  if (notice) { issues.push(`${ASK}the text mentions a cancellation or a change`); confidence -= 0.25; }
+  const words = plain(`${f.lloc} ${f.description}`), notice = words.search(CANCELLED) >= 0 || NOTICE.test(words) || HEADING.test(`${f.lloc} ${f.description}`);
+  if (notice) { issues.push(MENTIONED); confidence -= 0.25; }
   const ages = agesFrom(f.description);
   const item: DraftItem = {
     id: '', type: 'event', status: 'draft', title: { ca: title }, originalLanguage: 'ca', descriptionAiGenerated: false,
@@ -103,5 +116,5 @@ export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; de
     placeName: f.lloc || undefined, address: place?.address, town: ctx.defaultTown,
     start, end, sourceUrl: /^https?:\/\//.test(f.link) ? f.link : '', lastChecked: ctx.now.slice(0, 10),
   };
-  return { item, evidence: { title, date: `${f.datainici} ${f.hora}`.trim(), price: null, age: null, place: f.lloc || null }, issues, confidence: Math.max(0, Math.round(confidence * 100) / 100), ...(notice && { notice }) };
+  return { item, evidence: { title, date: `${f.datainici} ${f.hora}`.trim(), price: null, age: null, place: f.lloc || null }, issues, confidence: Math.max(0, Math.round(confidence * 100) / 100) };
 }

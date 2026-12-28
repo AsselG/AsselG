@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { atOnePoint, spread, SPREAD_FROM_ZOOM } from '@/lib/spread';
+import { atOnePoint, pinGroups, spread, SPREAD_FROM_ZOOM } from '@/lib/spread';
 import { t } from '@/lib/i18n';
 import type { Lang } from '@/lib/types';
 import 'leaflet/dist/leaflet.css';
@@ -54,13 +54,18 @@ function Pins({ cards, selected, onSelect, lang }: Pick<Props, 'cards' | 'select
   const [zoom, setZoom] = useState(map.getZoom());
   useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
   const offsets = spread(cards);
-  return atOnePoint(cards).map((g) => (g.length > 1 && zoom < SPREAD_FROM_ZOOM ? (
+  const closer = (g: CardView[]) => {
+    const all = L.latLngBounds(g.map((c) => [c.lat, c.lng] as [number, number]));
+    map.setView(all.getCenter(), Math.min(SPREAD_FROM_ZOOM, Math.max(zoom + 1, map.getBoundsZoom(all, false, L.point(40, 40)))));
+  };
+  const groups = zoom < SPREAD_FROM_ZOOM ? pinGroups(cards, (c) => { const p = map.project([c.lat, c.lng], zoom); return [p.x, p.y]; }) : atOnePoint(cards);
+  return groups.map((g) => (g.length > 1 && zoom < SPREAD_FROM_ZOOM ? (
     <Marker
       key={`group-${g[0].id}-${g.length}-${g.some((c) => c.id === selected)}`}
       position={[g[0].lat, g[0].lng]}
       icon={groupIcon(g, g.some((c) => c.id === selected), t(lang as Lang, 'pinGroup', { n: g.length }))}
       zIndexOffset={800 + g.length} // above single pins, the biggest on top
-      eventHandlers={{ click: () => map.setView([g[0].lat, g[0].lng], SPREAD_FROM_ZOOM) }}
+      eventHandlers={{ click: () => closer(g) }}
     />
   ) : g.map((c) => (
     <Marker

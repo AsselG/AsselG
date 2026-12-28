@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isLang } from '@/lib/i18n';
 import { requireAdmin } from '@/lib/admin';
-import { firstText, getDraft, listDrafts, seenOf, type Evidence } from '@/lib/gathering';
+import { differences, firstText, getDraft, listDrafts, nowSays, seenOf, type Evidence } from '@/lib/gathering';
 import { loadPlaces } from '@/lib/places';
 import { siteConfig } from '@/lib/config';
 import AdminNav from '@/components/AdminNav';
@@ -33,6 +33,7 @@ export default async function Review({ params, searchParams }: { params: Promise
   const sp = await searchParams;
   const pending = await listDrafts('pending');
   const i = d.item;
+  const differs = differences(d);
   const seenAs = [i.start?.replace('T', ' '), i.placeName, d.status].filter(Boolean).join(', ');
   const themes = siteConfig().themes;
   const places = loadPlaces();
@@ -45,15 +46,17 @@ export default async function Review({ params, searchParams }: { params: Promise
     <div className="stack">
       <AdminNav lang={lang} active="queue" pending={pending.length} />
       {sp.error === 'location' && <p className="alert danger" role="alert" data-testid="admin-error">This draft needs a location for the map: choose a known place or enter coordinates.</p>}
-      {sp.error === 'cancelled' && <p className="alert danger" role="alert" data-testid="admin-error">Not published: its source says this event is cancelled. If you checked with the organiser that it does take place, tick the box and publish.</p>}
-      {sp.error === 'changed' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: this event changed while your page was open. You were looking at: {sp.was || 'an older version'}. Now: {seenAs}. Read the source text again and decide.</p>}
+      {sp.error === 'cancelled' && <p className="alert danger" role="alert" data-testid="admin-error">Not published: its source says this event is cancelled, or no longer lists it. If you checked with the organiser that it does take place, tick the box and publish.</p>}
+      {sp.error === 'changed' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved: this event changed while your page was open. You were looking at: {sp.was || 'an older version'}. The source says now: {nowSays(d)}{d.cancelledBy?.length ? ' (cancelled)' : d.status === 'withdrawn' ? ' (taken off)' : ''}. Read the source text again and decide.</p>}
+      {sp.error === 'choose' && <p className="alert danger" role="alert" data-testid="admin-error">Nothing was saved. Choose which version is right: the source&apos;s or yours.</p>}
+      {(sp.error === 'live' || d.status === 'published') && <p className={sp.error === 'live' ? 'alert danger' : 'note'} data-testid="live-note">{sp.error === 'live' && 'Nothing was saved. '}Families see this event now. Changes count only when you press Publish.</p>}
       {sp.error === 'reason' && <p className="alert danger" role="alert" data-testid="admin-error">Write a reason to reject it.</p>}
       <div className="page-head">
         <h1>{firstText(i.title)}</h1>
         <p><span data-testid="confidence" data-value={d.confidence}>{Math.round(d.confidence * 100)}% confidence</span> · {d.status} · model {d.model}</p>
       </div>
       {d.issues.length > 0 && <ul className="people">{d.issues.map((x) => <li key={x} data-testid="issue">{x}</li>)}</ul>}
-      {missing.length > 0 && (
+      {d.model !== 'feed' && missing.length > 0 && (
         <div className="panel" style={{ padding: 14 }}>
           <strong>Quotes the AI gave that are not on the page</strong>
           <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{missing.map(([f, q]) => <li key={f} data-testid="missing-quote">{f}: “{q}”</li>)}</ul>
@@ -64,6 +67,12 @@ export default async function Review({ params, searchParams }: { params: Promise
         <form className="panel form" method="post" action="/api/admin/draft" style={{ maxWidth: 'none' }}>
           <input type="hidden" name="lang" value={lang} /><input type="hidden" name="id" value={d.id} />
           <input type="hidden" name="seen" value={seenOf(d)} /><input type="hidden" name="seenAs" value={seenAs} />
+          {differs.map((x) => (
+            <fieldset key={x.key} className="checks stacked" data-testid="difference"><legend>{x.label}: the source and the draft differ. Which is right?</legend>
+              {x.theirs.map((o, n) => <label key={o.label}><input type="radio" name={`use-${x.key}`} value={n} required />The source now: {o.label}</label>)}
+              <label><input type="radio" name={`use-${x.key}`} value="mine" required />The draft, as in the fields below: {x.mine}</label>
+            </fieldset>
+          ))}
           {field('title', 'Title', firstText(i.title))}
           <div className="field"><label htmlFor="summary">Summary (AI, in its own words)</label><textarea id="summary" name="summary" rows={3} defaultValue={firstText(i.description)} /></div>
           <fieldset className="checks"><legend>Themes</legend>{themes.map((t) => <label key={t}><input type="checkbox" name="themes" value={t} defaultChecked={i.themes.includes(t as never)} />{t}</label>)}</fieldset>
@@ -78,13 +87,13 @@ export default async function Review({ params, searchParams }: { params: Promise
           <div className="row">{field('placeName', 'Place name', i.placeName)}{field('address', 'Address', i.address)}{field('town', 'Town', i.town)}</div>
           <div className="row">{field('lat', 'Latitude', i.lat, 'number')}{field('lng', 'Longitude', i.lng, 'number')}</div>
           {field('bookingUrl', 'Booking link', i.bookingUrl, 'url')}
-          {!!d.cancelledBy?.length && <label className="check-line"><input type="checkbox" name="confirm" value="yes" /> Its source says cancelled. I checked with the organiser: it does take place.</label>}
+          {(!!d.cancelledBy?.length || d.status === 'withdrawn') && <label className="check-line"><input type="checkbox" name="confirm" value="yes" /> Its source {d.cancelledBy?.length ? 'says cancelled' : 'no longer lists it'}. I checked with the organiser: it does take place.</label>}
           <div className="answers">
             <button className="btn" type="submit" name="action" value="publish">Publish</button>
-            <button className="btn secondary" type="submit" name="action" value="save">Save draft</button>
+            {d.status !== 'published' && <button className="btn secondary" type="submit" name="action" value="save">Save draft</button>}
           </div>
           <div className="field" style={{ marginTop: 8 }}><label htmlFor="reason">Reason for rejecting</label><input id="reason" name="reason" type="text" maxLength={200} /></div>
-          <div><button className="btn danger" type="submit" name="action" value="reject">Reject</button></div>
+          <div><button className="btn danger" type="submit" name="action" value="reject" formNoValidate>Reject</button></div>
         </form>
 
         <section className="panel">

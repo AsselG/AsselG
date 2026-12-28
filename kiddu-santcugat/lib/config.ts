@@ -27,6 +27,8 @@ export interface SiteConfig {
     /** Optional (docs/proposals/22): a feed that loses at least this many events, and more than this share, at once is broken. */
     missing_guard_min?: number; missing_guard_share?: number;
     playground_near_km?: number; same_place_km?: number;
+    /** Optional: how long an editor's decision is remembered after the event is over. */
+    keep_decisions_days?: number;
   };
 }
 export interface Area { name: string; centre: [number, number]; radius_km?: number; includes?: string[]; nearby?: string[] }

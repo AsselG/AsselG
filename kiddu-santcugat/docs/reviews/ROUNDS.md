@@ -140,11 +140,29 @@ Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/editor.spec.ts`, `tests/
 
 ## Round 9: ffa7d47 not cleared, nothing deployed
 28 Dec 2026, `ac2ecaa..ffa7d47`: 0 BLOCKER, 5 MAJOR, 7 MINOR; gate green. Reproduced here with the reviewer's probes: M1-M5, m1-m6.
-m7 (number pins overlap in the first view) not rerun. No fix started; Assel decides.
+m7 (number pins overlap in the first view) not rerun. Assel chose three rules instead of more special cases, and asked to fix all 12.
 M1 the review page fills in the old time when asked again; M2 no time in the feed, taken off on the last evening; M3 decision forgotten after a
 postponement without a new date; M4 switching off the only source asks nobody; M5 changes announced in other words.
-Proposed: fewer special cases. Any change in the town hall's entry after a decision asks again, the review page shows the town hall's values
-next to the editor's, and decisions are kept for months.
+The three rules: **any change in the town hall's entry after a decision asks again; the review page shows both versions and one must be chosen;
+decisions are remembered for months.** Accepted with it: a corrected typo also takes a decided event off until the editor looks, and events nobody
+decided on follow the town hall by themselves, except when the text announces a change.
+| Finding | Outcome |
+|---|---|
+| M1 Asked again with the old time filled in | fixed: "the source now" next to the draft; the page and the server refuse without a choice |
+| M2 No time in the feed, taken off on the last evening | fixed: without a time it counts until the end of its day |
+| M3 Decision forgotten after a postponement without a date | fixed: kept 180 days (`keep_decisions_days`), out of the queue meanwhile |
+| M4 Switching off the only source | fixed, also when the source is deleted from the config |
+| M5 Changes announced in other words | fixed by rule 1 for decided events; more words for the others, nothing extra in the 254 real events |
+| m1 Warning lost after one confirmation | fixed: the confirmation is stored apart; taking off removes it |
+| m2 Cancelled events cannot be found | fixed: list "Taken off by the source"; one published from there stays until the source says something new |
+| m3 "Save draft" on a published event | fixed: only Publish, with a note that families see it now |
+| m4 A second entry that arrives cancelled takes the first off | fixed |
+| m5 Cancelled in two feeds, one drops it | fixed: the editor is asked |
+| m6 Changed point on the map | fixed, from about 100 metres |
+| m7 Number pins overlap | fixed: a number pin takes in what it would cover |
+
+The reviewer's random days with five seeds (3,325 days, 6,650 presses of the editor's buttons): no broken rule.
+Tests: `tests/unit/after-publishing.test.ts`, `tests/unit/spread.test.ts`, `tests/ux/editor.spec.ts`.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).

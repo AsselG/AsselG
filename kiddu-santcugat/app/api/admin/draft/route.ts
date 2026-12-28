@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { isAdmin } from '@/lib/admin';
-import { ChangedError, decide, getDraft, publishDraft, PublishError, rejectDraft, replaceDraft, seenOf } from '@/lib/gathering';
+import { ChangedError, decide, differences, getDraft, publishDraft, PublishError, rejectDraft, replaceDraft, seenOf, takeTheirs } from '@/lib/gathering';
 import { loadPlaces } from '@/lib/places';
 import { pickAllowed, cleanText } from '@/lib/social-logic';
 import { siteConfig } from '@/lib/config';
@@ -35,6 +35,12 @@ export async function POST(req: NextRequest) {
   if (form.get('seen') !== seenOf(d)) return changed();
   const save = async (to: string) => { decide(d); return (await replaceDraft(d.id, d, read)) ? see(req, to) : changed(); };
 
+  // Families keep seeing the published version until it is published again: a silent draft would mislead the editor.
+  if (action !== 'publish' && d.status === 'published') return see(req, `${back}?error=live`);
+  // Where the source and the draft say something else, the editor must say which one is right.
+  const choices = differences(d).map((x) => ({ ...x, pick: form.get(`use-${x.key}`) }));
+  if (choices.some((x) => x.pick !== 'mine' && !(/^\d$/.test(x.pick) && x.theirs[Number(x.pick)]))) return see(req, `${back}?error=choose`);
+
   // Apply the editor's fields.
   const lang = d.item.originalLanguage ?? 'ca';
   const i = d.item;
@@ -56,13 +62,14 @@ export async function POST(req: NextRequest) {
   else { const lat = num(form.get('lat'), -90, 90), lng = num(form.get('lng'), -180, 180); i.lat = lat; i.lng = lng; }
   const booking = cleanText(form.get('bookingUrl'), 300);
   i.bookingUrl = /^https?:\/\//.test(booking) ? booking : undefined;
+  for (const x of choices) if (x.pick !== 'mine') takeTheirs(d, x.key, x.theirs[Number(x.pick)].says);
   d.edited = true; d.updatedAt = now;
   if (i.lat != null) d.issues = d.issues.filter((x) => !x.startsWith('Location unknown'));
 
   if (action === 'publish') {
-    if (d.cancelledBy?.length && form.get('confirm') !== 'yes') return save(`${back}?error=cancelled`);
+    if ((d.cancelledBy?.length || d.status === 'withdrawn') && form.get('confirm') !== 'yes') return save(`${back}?error=cancelled`);
     if (i.lat == null) return save(`${back}?error=location`);
-    delete d.cancelledBy;
+    d.confirmed = d.cancelledBy?.length ? true : undefined;
     try { await publishDraft(d, 'editor', now, read); }
     catch (e) { if (e instanceof ChangedError) return changed(); if (e instanceof PublishError) return see(req, `${back}?error=location`); throw e; }
     return see(req, `/${form.lang}/admin/queue`);
