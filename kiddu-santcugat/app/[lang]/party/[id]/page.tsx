@@ -2,11 +2,12 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { BellRing, CalendarDays, CalendarPlus, CheckCircle2, Clock, MapPin, Megaphone, MessageCircleQuestion, PartyPopper, Send, Settings2, Utensils } from 'lucide-react';
-import { isLang, t, tn, type Key } from '@/lib/i18n';
+import { isLang, t, tn } from '@/lib/i18n';
 import { fullDate, longDate } from '@/lib/format';
 import { now as clock } from '@/lib/server-context';
 import { getParty, questions } from '@/lib/party';
-import { canManage, guestCookie, guestFromCookie } from '@/lib/party-host';
+import AnswerCheck from '@/components/AnswerCheck';
+import { answeredLast, canManage, guestCookie } from '@/lib/party-host';
 import { origin } from '@/lib/session';
 import { changedSince, counts, foodTotals, mapLink, MAX_SIBLINGS, partyTitle, publicQuestions } from '@/lib/party-logic';
 import { siteConfig } from '@/lib/config';
@@ -26,7 +27,8 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
   return { title, description, robots, openGraph: { title, description, images }, twitter: { card: images ? 'summary_large_image' : 'summary', title, description, images } };
 }
 
-const ERRORS: Record<string, Key> = { food: 'partyErrFood', child: 'partyErrChild', sibling: 'partyErrSibling', status: 'partyErrStatus' };
+const ERRORS = { food: 'partyErrFood', child: 'partyErrChild', sibling: 'partyErrSibling', status: 'partyErrStatus', note: 'partyErrNote' } as const;
+type Problem = keyof typeof ERRORS;
 
 export default async function PartyPage({ params, searchParams }: { params: Promise<{ lang: string; id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { lang, id } = await params;
@@ -38,11 +40,13 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
   // This device answered before: pre-select that child and fill in its answer. NEVER the note or the parent's name:
   // anyone with the link gets a valid cookie for any child just by answering for it, so only the host page shows those.
   const cookie = (await cookies()).get(guestCookie(p.id))?.value;
-  const mine = guestFromCookie(p.id, cookie) ?? undefined;
+  const mine = await answeredLast(p.id, cookie); // and nobody else answered for that child since
   const claimed = cookie?.split('.')[0]; // also cookies from before signing: only for things that are not private
   const chosenId = sp.g ?? claimed;
   const chosen = p.guests.find((g) => g.id === chosenId);
-  const own = chosen && chosen.id === mine ? chosen : undefined;
+  const own = chosen && mine(chosen) ? chosen : undefined;
+  const err = sp.err && Object.hasOwn(ERRORS, sp.err) ? (sp.err as Problem) : undefined;
+  const messages = Object.fromEntries(Object.entries(ERRORS).map(([k, v]) => [k, t(lang, v)])) as Record<Problem, string>;
   const c = counts(p);
   const totals = foodTotals(p);
   const day = p.start.slice(0, 10);
@@ -100,13 +104,14 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
 
       {sp.ok && chosen && (
         <p className="alert ok" role="status" data-testid="party-thanks"><CheckCircle2 className="i" size={17} aria-hidden />
-          {sp.ok === 'yes' ? t(lang, 'partyThanksYes', { name: chosen.child }) : t(lang, 'partyThanksNo')} {t(lang, 'partyChange')}</p>
+          {sp.ok === 'yes' ? t(lang, 'partyThanksYes', { name: chosen.child }) : t(lang, 'partyThanksNo')} {t(lang, 'partyChange')}
+          {(sp.note === 'removed' || sp.note === 'kept') && <strong data-testid="party-note-result"> {t(lang, sp.note === 'removed' ? 'partyNoteRemoved' : 'partyNoteStays')}</strong>}</p>
       )}
 
       <section className="panel" id="reply" data-testid="party-form">
         <h2>{t(lang, 'partyReply')}</h2>
-        {sp.err && ERRORS[sp.err] && <p className="alert danger" role="alert" data-testid="party-error">{t(lang, ERRORS[sp.err])}</p>}
-        <form method="post" action={`/api/party/${p.id}/answer`} className="form">
+        <AnswerCheck formId="party-answer" initial={err} messages={messages} notSent={t(lang, 'partyNotSent')} />
+        <form method="post" action={`/api/party/${p.id}/answer`} id="party-answer" className="form">
           <input type="hidden" name="lang" value={lang} />
           <div className="field">
             <label htmlFor="pg">{t(lang, 'partyChild')}</label>
@@ -156,7 +161,7 @@ export default async function PartyPage({ params, searchParams }: { params: Prom
             <label htmlFor="pnote">{t(lang, 'partyNote')}</label>
             <textarea id="pnote" name="note" rows={2} maxLength={300} data-testid="party-note" />
             <span className="help">{t(lang, 'partyNoteHelp')}</span>
-            {own && <span className="help" data-testid="party-note-kept">{t(lang, 'partyNoteKept')}</span>}
+            {own && !err && sp.note !== 'removed' && <span className="help" data-testid="party-note-kept">{t(lang, 'partyNoteKept')}</span>}
             {own && <label className="check-line"><input type="checkbox" name="clearNote" value="1" data-testid="party-note-clear" /> {t(lang, 'partyNoteClear')}</label>}
           </div>
           <button className="btn" type="submit" data-testid="party-send"><Send className="i" size={17} aria-hidden />{t(lang, 'partySend')}</button>

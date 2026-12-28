@@ -1,54 +1,45 @@
-import { describe, expect, it } from 'vitest';
-import { noteToStore } from '../../lib/party-logic';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { mergeAnswer } from '../../lib/party-logic';
 
-process.env.KIDDU_ADMIN_KEY = 'unit-test-secret';
-const { guestCookieValue, guestFromCookie } = await import('../../lib/party-host');
+const dir = mkdtempSync(path.join(tmpdir(), 'kiddu-guest-'));
+process.env.KIDDU_STORE_DIR = dir;
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const { answeredLast, guestCookieValue } = await import('../../lib/party-host');
 
 /** Independent review 2026-12-20, finding 1: a guest id is public, so it must not prove "this is my answer". */
-describe('the "this phone answered" cookie', () => {
-  it('is recognised only with the server signature', () => {
-    const v = guestCookieValue('PartyAAAA1234', 'gPau0001');
-    expect(guestFromCookie('PartyAAAA1234', v)).toBe('gPau0001');
-    expect(guestFromCookie('PartyAAAA1234', 'gPau0001')).toBeNull();                 // the plain id from the child list
-    expect(guestFromCookie('PartyAAAA1234', v.replace('gPau0001', 'gLeo0002'))).toBeNull(); // another child, same signature
-    expect(guestFromCookie('PartyBBBB1234', v)).toBeNull();                          // another party
-    expect(guestFromCookie('PartyAAAA1234', undefined)).toBeNull();
+describe('the "this phone answered last" cookie', () => {
+  const P = 'PartyAAAA1234', pau = { id: 'gPau0001', answeredMs: 1000 };
+  it('before anyone answered there is no secret, so nobody is recognised', async () => {
+    expect((await answeredLast(P, `gPau0001.${'x'.repeat(43)}`))(pau)).toBe(false);
   });
-  it('without any secret nobody is pre-filled', () => {
-    const keep = process.env.KIDDU_ADMIN_KEY;
-    delete process.env.KIDDU_ADMIN_KEY;
-    expect(guestFromCookie('PartyAAAA1234', 'gPau0001.' + 'x'.repeat(43))).toBeNull();
-    process.env.KIDDU_ADMIN_KEY = keep;
+  it('is recognised only with the server signature', async () => {
+    const v = await guestCookieValue(P, pau);
+    expect((await answeredLast(P, v))(pau)).toBe(true);
+    expect((await answeredLast(P, 'gPau0001'))(pau)).toBe(false);                                  // the plain id from the child list
+    expect((await answeredLast(P, v))({ ...pau, id: 'gLeo0002' })).toBe(false);                     // another child
+    expect((await answeredLast(P, v.replace('gPau0001', 'gLeo0002')))({ ...pau, id: 'gLeo0002' })).toBe(false);
+    expect((await answeredLast('PartyBBBB1234', v))(pau)).toBe(false);                              // another party
+    expect((await answeredLast(P, undefined))(pau)).toBe(false);
   });
-});
-
-describe('noteToStore', () => {
-  it('keeps the earlier note when the field comes back empty', () => {
-    expect(noteToStore('', false, 'No nuts')).toBe('No nuts');
-    expect(noteToStore('  ', false, 'No nuts')).toBe('No nuts');
-  });
-  it('replaces it with a new note, and removes it only on request', () => {
-    expect(noteToStore('Gluten free', false, 'No nuts')).toBe('Gluten free');
-    expect(noteToStore('', true, 'No nuts')).toBe('');
-    expect(noteToStore('', false, undefined)).toBe('');
+  it('stops counting when another phone answers, or the host removes the answer', async () => {
+    const v = await answeredLast(P, await guestCookieValue(P, pau));
+    expect(v({ ...pau, answeredMs: 2000 })).toBe(false);
+    expect(v({ ...pau, answeredMs: undefined })).toBe(false);
   });
 });
 
-/** Review session's parallel fix (9594330): answering again from a second phone must not erase what the family wrote. */
-describe('answering again keeps what the family wrote', () => {
-  const party = { guests: [{ id: 'gPau0001', child: 'Pau', parent: 'Marta', note: 'No nuts' }] } as never;
-  it('finds the existing child by id or by the same name typed as a new child', async () => {
-    const { answerTarget } = await import('../../lib/party-logic');
-    expect(answerTarget(party, 'gPau0001', null)?.id).toBe('gPau0001');
-    expect(answerTarget(party, null, 'pau')?.id).toBe('gPau0001');
-    expect(answerTarget(party, null, 'Leo')).toBeUndefined();
+describe('mergeAnswer', () => {
+  const yes = { status: 'yes' as const }, earlier = { parent: 'Marta', note: 'No nuts' };
+  it('adds notes and never replaces them', () => {
+    expect(mergeAnswer(yes, earlier, false, false)).toMatchObject({ value: { note: 'No nuts' } });
+    expect(mergeAnswer({ ...yes, note: 'Gluten free' }, earlier, true, false)).toMatchObject({ value: { note: 'No nuts · Gluten free' } });
+    expect(mergeAnswer(yes, undefined, false, false)).toMatchObject({ value: { note: undefined, parent: undefined }, note: null });
   });
-  it('an empty parent name or note keeps the stored one', async () => {
-    const { keepEarlier } = await import('../../lib/party-logic');
-    const existing = { parent: 'Marta', note: 'No nuts' };
-    expect(keepEarlier({ status: 'yes', parent: undefined, note: '' }, existing, false)).toMatchObject({ parent: 'Marta', note: 'No nuts' });
-    expect(keepEarlier({ status: 'yes', parent: 'Jordi', note: 'Gluten free' }, existing, false)).toMatchObject({ parent: 'Jordi', note: 'Gluten free' });
-    expect(keepEarlier({ status: 'yes', parent: undefined, note: '' }, existing, true)).toMatchObject({ parent: 'Marta', note: undefined });
-    expect(keepEarlier({ status: 'no', parent: undefined, note: '' }, undefined, false)).toMatchObject({ parent: undefined, note: undefined });
+  it('removes them only for the phone that answered last', () => {
+    expect(mergeAnswer(yes, earlier, true, true)).toMatchObject({ value: { note: undefined, parent: 'Marta' }, note: 'removed' });
+    expect(mergeAnswer(yes, earlier, false, true)).toMatchObject({ value: { note: 'No nuts', parent: undefined }, note: 'kept' });
   });
 });

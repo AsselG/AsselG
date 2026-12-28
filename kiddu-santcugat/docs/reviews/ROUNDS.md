@@ -23,28 +23,42 @@ is Assel's decision. Where a row says "proposed", she hasn't decided it yet.
 | 5b Deploy previews share the store | proposed: rejected, because the site is not linked to a repo and all deploys are production (checked 20 Dec) |
 | 6 Anyone with the link can change another family's answer | proposed: accepted until the party is over; revisit when parties and playdates are merged |
 | 7 Question over the limit reported as sent | fixed in 0d72b38 |
-| 8 Cleanup runs in one request | deferred until after 2027-01-30; revisit when there are more than 50 parties or plans |
-| 9 Hard-coded limits | deferred until after 2027-01-30 (party freeze) |
+| 8 Cleanup runs in one request | fixed 28 Dec: stops in time and goes on from there |
+| 9 Hard-coded limits | **waits for Assel's config change** (see the end) |
 | 10 A fix without a failing-first test | accepted; every fix since has one |
-| 11 The daily cap is read-modify-write | deferred until after 2027-01-30 |
-| 12 Coverage gaps | deferred until after 2027-01-30 |
+| 11 The daily cap is read-modify-write | fixed 28 Dec |
+| 12 Coverage gaps; two host phones overwrite each other | fixed 28 Dec |
 
-## Round 2: NOT YET TRIAGED by the coordinator
-Read the report itself. The coordinator hasn't verified these yet:
-- 1 MAJOR: if the admin key is short, it can be guessed from a guest cookie.
-- 2 MAJOR: after a form error the typed note is lost, and the page says the host has it.
-- 3 MAJOR: 764e011 (not deployed) can undo a cancellation.
-- 4 MAJOR (known as round 1 #6): anyone can remove or replace a note.
-- Finding 5 onwards: MINOR, see the report.
-
-## Round 3: what happened to each finding
-The note and parent-name leak is confirmed closed (31 of 31 local probe paths showed nothing). The gate
-on 0d72b38 passed: 101 unit, 115 browser tests. Party storage is unchanged.
+## Round 2: what happened to each finding
+Assel asked on 28 Dec to fix all findings. "Fixed" below means built and tested; **not deployed** until round 4 clears it.
 | Finding | Outcome |
 |---|---|
-| M1 MAJOR: a second parent's note replaces the first parent's allergy note | **confirmed by the coordinator** (`noteToStore` keeps only the new note). Proposed: fix before reminding families. **Assel to decide** |
-| 7 MINORs (answered-by name mix-up, two answers at the same moment, cookie-signing test gap, stale cookie pre-fills adults, JPEG APP0/APP14/ICC bodies, EXIF rotation dropped under 1 MB, test gaps) | not yet triaged one by one; none blocks the party |
+| 1 Admin key could be guessed from a guest cookie | fixed: the site signs with its own random secret (`secret:guest`), never the admin key. The current key was tested without showing it: over 20 mixed characters, no plain words, so guessing is impractical. Changing it stays advisable because it was once in `?key=` addresses |
+| 2 A typed note is lost after a form error, and the page says the host has it | fixed: the form is checked before sending and keeps everything; without JavaScript the page says the answer was not sent |
+| 3 764e011 can undo a cancellation | not used: production has no old-shape groups or plans (checked again 28 Dec) |
+| 4 Anyone can remove or replace a note | narrowed: notes are only added, and only the phone that answered last can remove them. The address after answering no longer carries the child. Anyone can still change status and food (round 1 #6) |
+| 5 "Host still has it" after removing | fixed: says removed, or not removed and why |
+| 6 Hidden data in JFIF, Adobe and WebP frames; smoke check blind to it | fixed, with c90df60 |
+| 7 Sideways photos, missing end marker, empty WebP | fixed |
+| 8 Two phones at the same moment lose the note | fixed: conditional writes, no change to what is stored |
+| 9 Two crashes (`?err=constructor`, accented admin key) | fixed |
 
-## Deferred list (revisit triggers)
-- Round 1 #8, #9, #11, #12: after 2027-01-30, when the party freeze ends.
-- Round 1 #6, round 2 #4: when parties and playdates are merged.
+## Round 3: what happened to each finding
+| Finding | Outcome |
+|---|---|
+| M1 A second parent's note replaces the first | fixed with a changed rule. The reviewer's fix (add unless it is the family's own phone) would still lose the note when the second parent writes twice, so notes are **always** added |
+| m1 Answer shown as "answered by" the wrong parent | fixed: the name is kept only for the phone that answered last |
+| m2 Same-moment race | fixed (round 2 #8) |
+| m3 Signature not covered by a browser test | fixed: posing with a copied id must not offer to remove notes |
+| m4 Old cookie shows later adults count | fixed: the cookie stops counting when another phone answers |
+| m5 Data inside allowed JPEG blocks | fixed: blocks are cut to size, and profiles naming a device are dropped |
+| m6 Sideways photos under 1 MB | fixed on the phone and on the server |
+| m7 Test gaps | fixed: restart markers, clock cookie, pipeline clock, real answer route |
+| Help text on questions | fixed: says that everyone sees the question once it is answered |
+
+## Waiting for Assel
+- Round 1 #4: features 18-20 against feature 08 ("no child data").
+- Round 1 #6: telling the host when another phone changed an answer needs a new stored field, so not before the freeze ends.
+- Round 1 #9: limits belong in `config/site.yaml`, which only Assel changes. Proposed lines under `parties:`, with today's values:
+  `max_guests: 60`, `max_questions: 100`, `max_updates: 30`, `max_siblings: 3`, `max_adults: 4`, `note_length: 300`.
+

@@ -1,9 +1,9 @@
 import type { NextRequest } from 'next/server';
 import { readForm, see, setCookie } from '@/lib/http';
-import { guestCookie, guestCookieValue } from '@/lib/party-host';
+import { answeredLast, guestCookie, guestCookieValue } from '@/lib/party-host';
 import { now as clock } from '@/lib/server-context';
-import { answer, getParty } from '@/lib/party';
-import { answerTarget, checkAnswer, keepEarlier } from '@/lib/party-logic';
+import { answerFrom, getParty } from '@/lib/party';
+import { checkAnswer } from '@/lib/party-logic';
 import { cleanName } from '@/lib/social-logic';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -30,10 +30,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     note: form.get('note'),
   });
   if (!checked.ok) return see(req, `${page}?${keep}err=${checked.error}#reply`);
-  const value = keepEarlier(checked.value, answerTarget(p, known ? guest : null, newChild), !!form.get('clearNote'));
-  const g = await answer(p, known ? guest : null, newChild, value, now);
-  if (!g) return see(req, `${page}?err=child#reply`);
-  const res = see(req, `${page}?g=${encodeURIComponent(g.id)}&ok=${checked.value.status}`);
-  setCookie(res, req, guestCookie(p.id), guestCookieValue(p.id, g.id));
+  const own = await answeredLast(p.id, req.cookies.get(guestCookie(p.id))?.value);
+  const r = await answerFrom(p, known ? guest : null, newChild, checked.value, now, own, !!form.get('clearNote'));
+  if (r === 'full') return see(req, `${page}?${keep}err=note#reply`);
+  if (!r) return see(req, `${page}?err=child#reply`);
+  // The child is not in the address: a parent who shares it must not send others a form already set to their child.
+  const res = see(req, `${page}?ok=${checked.value.status}${r.note ? `&note=${r.note}` : ''}`);
+  setCookie(res, req, guestCookie(p.id), await guestCookieValue(p.id, r.guest));
   return res;
 }

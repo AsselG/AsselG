@@ -5,12 +5,20 @@ import path from 'node:path';
 export interface KV {
   get<T>(key: string): Promise<T | null>;
   set(key: string, value: unknown): Promise<void>;
+  /**
+   * Reads, changes and writes one document so that two people saving at the same moment both count.
+   * `change` gets the current value (null when missing) and may run again if someone else wrote in between;
+   * when it returns null nothing is written and update() answers null.
+   */
+  update<T>(key: string, change: (current: T | null) => T | null): Promise<T | null>;
   del(key: string): Promise<void>;
   list(prefix: string): Promise<string[]>;
   /** Binary values (invitation pictures). Deleted with del(). */
   getBytes(key: string): Promise<Uint8Array | null>;
   setBytes(key: string, value: Uint8Array): Promise<void>;
 }
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 class FileKV implements KV {
   constructor(private dir: string) {}
@@ -25,6 +33,23 @@ class FileKV implements KV {
     await fs.writeFile(tmp, JSON.stringify(value));
     await fs.rename(tmp, this.file(key));
   }
+  async update<T>(key: string, change: (current: T | null) => T | null) {
+    await fs.mkdir(this.dir, { recursive: true });
+    const lock = `${this.file(key)}.lock`;
+    for (let i = 0; ; i++) {
+      try { await (await fs.open(lock, 'wx')).close(); break; }
+      catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        if (i > 400) await fs.rm(lock, { force: true }); // left behind by a process that stopped
+        await pause(5);
+      }
+    }
+    try {
+      const next = change(await this.get<T>(key));
+      if (next !== null) await this.set(key, next);
+      return next;
+    } finally { await fs.rm(lock, { force: true }); }
+  }
   async del(key: string) { await fs.rm(this.file(key), { force: true }); await fs.rm(`${this.file(key)}.bin`, { force: true }); }
   async getBytes(key: string) {
     try { return new Uint8Array(await fs.readFile(`${this.file(key)}.bin`)); } catch { return null; }
@@ -37,7 +62,9 @@ class FileKV implements KV {
   }
   async list(prefix: string) {
     try {
-      return (await fs.readdir(this.dir)).filter((f) => f.endsWith('.json')).map((f) => decodeURIComponent(f.slice(0, -5))).filter((k) => k.startsWith(prefix));
+      // Pictures are stored as <key>.json.bin and count as keys too, as on Netlify.
+      const keys = (await fs.readdir(this.dir)).flatMap((f) => /^(.*)\.json(\.bin)?$/.exec(f)?.[1] ?? []).map(decodeURIComponent);
+      return [...new Set(keys)].filter((k) => k.startsWith(prefix));
     } catch { return []; }
   }
 }
@@ -62,6 +89,20 @@ export class BlobsKV implements KV {
     return ((await s.get(key, { type: 'json' })) as T | null) ?? null;
   }
   async set(key: string, value: unknown) { await (await this.s).setJSON(key, value); }
+  async update<T>(key: string, change: (current: T | null) => T | null) {
+    const s = await this.s;
+    for (let i = 0; ; i++) {
+      // The version is read before the value: if someone writes in between, the write below is refused and we start again.
+      const meta = await s.getMetadata(key);
+      const next = change(meta ? ((await s.get(key, { type: 'json' })) as T | null) ?? null : null);
+      if (next === null) return null;
+      // After many refusals write anyway, from a value read just now: better than turning a family's answer away.
+      if (i >= 8 || (meta && !meta.etag)) { await s.setJSON(key, next); return next; }
+      const r = await s.setJSON(key, next, meta?.etag ? { onlyIfMatch: meta.etag } : { onlyIfNew: true });
+      if (r?.modified !== false) return next;
+      await pause(20 + Math.random() * 60 * (i + 1));
+    }
+  }
   async getBytes(key: string) {
     const s = await this.s;
     if (!(await s.getMetadata(key))) return null; // same hang as get() on a missing key

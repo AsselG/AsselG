@@ -170,6 +170,14 @@ Then('the counts show {int} coming, {int} not coming and {int} waiting', async (
 });
 Then('they are asked to choose the food', async ({ page }) => {
   await expect(page.getByTestId('party-error')).toHaveText('Please choose the food.');
+  // What they chose and wrote is still in the form, so an allergy note is not lost by forgetting the food.
+  await expect(page.getByTestId('party-child')).not.toHaveValue('');
+  await expect(page.getByRole('radio', { name: "Yes, we'll be there" })).toBeChecked();
+  // Without JavaScript the page is loaded again and the note is gone: it says so, and does not claim the host has it.
+  await page.goto(`${new URL(page.url()).pathname}?err=food`);
+  await expect(page.getByTestId('party-not-sent')).toBeVisible();
+  await expect(page.getByTestId('party-note-kept')).toHaveCount(0);
+  expect((await page.goto(`${new URL(page.url()).pathname}?err=constructor`))!.status()).toBe(200);
 });
 
 Then('the party page does not show {string}', async ({ browser, world }, text: string) => {
@@ -187,9 +195,10 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
     await other.context().addCookies([{ name: `kiddu_party_${partyId}`, value: gid, domain: 'localhost', path: '/' }]);
     await other.goto(`${pw(world).partyUrl!}?g=${encodeURIComponent(gid)}`);
     expect(await other.content(), `posing as ${gid}`).not.toContain(text);
+    await expect(other.getByTestId('party-note-clear'), `posing as ${gid}`).toHaveCount(0); // nor remove it
   }
   await other.context().close();
-  // Answering again from a second phone (the other parent's, or anyone's) with the parent name and note
+  // Answering again from a second phone (the other parent's, or anyone's) with the note
   // left empty must not erase what the family wrote, whether the child is picked from the list or typed
   // again as a new child (the review session's parallel fix 9594330 caught the name case).
   const send = async (pick: { id?: string; typed?: string }, parent = '', note = '') => {
@@ -203,7 +212,7 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
     await phone.getByTestId('party-note').fill(note);
     await phone.getByTestId('party-send').click();
     await expect(phone.getByTestId('party-thanks')).toBeVisible();
-    const gid = new URL(phone.url()).searchParams.get('g')!;
+    const gid = await phone.getByTestId('party-child').inputValue(); // this phone's child is chosen again
     // The phone now holds a valid "answered for this child" cookie, although anyone with the link can get one
     // by answering: it must never be shown the stored note or parent name, on this page or the next visit.
     for (const visit of ['after sending', 'next visit']) {
@@ -222,7 +231,12 @@ Then('the party page does not show {string}', async ({ browser, world }, text: s
   for (const gid of ids) await send({ id: gid }); // every child, so the one with the note too
   await send({ id: leo });
   await send({ typed: 'leo' });
-  expect(await leoRow(), 'after blank answers from other phones').toBe(before);
+  const after = await leoRow();
+  expect(after, 'after blank answers from other phones').toContain('Peanut allergy');
+  expect(after, 'someone else answered last: not shown as answered by Marta').not.toContain('Marta');
+  // The other parent writes a note of their own: the host sees both (review 2026-12-28, M1).
+  await send({ id: leo }, 'Jordi', 'Picked up at 19:30');
+  expect(await leoRow()).toContain('Peanut allergy · Picked up at 19:30');
 });
 Then('the host sees {string} next to {string}', async ({ world }, text: string, child: string) => {
   const host = world.extra.host;

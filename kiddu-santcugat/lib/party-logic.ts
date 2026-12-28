@@ -53,7 +53,8 @@ export const MAX_UPDATES = 30;
 export const MAX_QUESTIONS = 100;
 
 /** What changed between the saved party and the host's edit (date, time, place). */
-export function detailChanges(before: Party, after: Party, now: string, ms: number): DetailChange[] {
+type Details = Pick<Party, 'start' | 'venue'> & Partial<Party>;
+export function detailChanges(before: Details, after: Details, now: string, ms: number): DetailChange[] {
   const out: DetailChange[] = [];
   if (before.start.slice(0, 10) !== after.start.slice(0, 10)) out.push({ what: 'date', at: now, ms });
   if (before.start.slice(11) !== after.start.slice(11) || (before.end ?? '') !== (after.end ?? '')) out.push({ what: 'time', at: now, ms });
@@ -109,7 +110,7 @@ export type AnswerError = 'status' | 'food' | 'sibling';
 export function checkAnswer(p: Party, a: Answer): { ok: true; value: Answer } | { ok: false; error: AnswerError } {
   if (a.status !== 'yes' && a.status !== 'no') return { ok: false, error: 'status' };
   const parent = a.parent ? cleanName(a.parent) ?? undefined : undefined;
-  const note = cleanText(a.note ?? '', 300) || undefined;
+  const note = cleanText(a.note ?? '', NOTE_LENGTH) || undefined;
   if (a.status === 'no') return { ok: true, value: { status: 'no', parent, note, siblings: [], adults: 0 } };
   const needFood = p.menu.length > 0;
   if (needFood && (!a.food || !p.menu.includes(a.food))) return { ok: false, error: 'food' };
@@ -194,26 +195,24 @@ export const mapLink = (p: Party) => `https://www.google.com/maps/search/?api=1&
 export const partyTitle = (p: Party, lang: Lang) =>
   p.age ? t(lang, 'partyTurning', { name: p.honoree, age: p.age }) : t(lang, 'partyOf', { name: p.honoree });
 
-/**
- * The note to store when a family answers. The note is only shown back on the family's own phone, so an
- * empty note field must not wipe the note given earlier (from another phone, or by anyone else with the link);
- * the family removes it with "Remove my note".
- */
-export function noteToStore(submitted: string, clear: boolean, existing: string | undefined): string {
-  if (submitted.trim()) return submitted;
-  return clear ? '' : existing ?? '';
-}
+/** One note as typed in the form, and everything the host keeps for one child (four full notes). */
+export const NOTE_LENGTH = 300;
+const NOTE_JOIN = ' · ';
+export const NOTES_LENGTH = 4 * NOTE_LENGTH + 3 * NOTE_JOIN.length;
 
-/** The child an answer is for: picked from the list, or typed again with a name already on it (as `answer()` does). */
-export function answerTarget(p: Pick<Party, 'guests'>, guestId: string | null, newChild: string | null) {
-  if (guestId) return p.guests.find((x) => x.id === guestId);
-  return newChild ? p.guests.find((x) => x.child.toLowerCase() === newChild.toLowerCase()) : undefined;
-}
+export interface Merged { value: Answer; note: 'removed' | 'kept' | null }
 
 /**
- * Answering again from another phone sees an empty form (the answer is only filled back on the family's own
- * phone), so an empty parent name or note keeps what the family wrote. "Remove my note" clears the note.
+ * An answer for a child who was answered for before. The page never shows an earlier note, so nobody can know
+ * what a new note would replace. The rule: a note is only ever ADDED; earlier notes go away only when the phone
+ * that answered last (`own`) ticks "Remove". A parent's name belongs to whoever answered, so a blank name keeps
+ * the earlier one only on that same phone. 'full' = the note does not fit: refuse, never cut.
  */
-export function keepEarlier<A extends { parent?: string; note?: string }>(a: A, existing: { parent?: string; note?: string } | undefined, clearNote: boolean): A {
-  return { ...a, parent: a.parent ?? existing?.parent, note: noteToStore(a.note ?? '', clearNote, existing?.note) || undefined };
+export function mergeAnswer(a: Answer, earlier: { parent?: string; note?: string } | undefined, own: boolean, clearNote: boolean): Merged | 'full' {
+  const remove = own && clearNote;
+  const notes = remove || !earlier?.note ? [] : [earlier.note];
+  if (a.note && !notes[0]?.split(NOTE_JOIN).includes(a.note)) notes.push(a.note);
+  const note = notes.join(NOTE_JOIN) || undefined;
+  if (note && note.length > NOTES_LENGTH) return 'full';
+  return { value: { ...a, parent: a.parent ?? (own ? earlier?.parent : undefined), note }, note: !clearNote ? null : remove ? 'removed' : 'kept' };
 }

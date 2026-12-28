@@ -1,9 +1,10 @@
 import 'server-only';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { isAdmin } from './admin';
 import { hostKeyMatches } from './party';
-import type { Party } from './party-logic';
+import type { Guest, Party } from './party-logic';
+import { store } from './store';
 
 /** The host's phone keeps the private key in this cookie (set when the party is made or the host link is opened). */
 export const hostCookie = (id: string) => `kiddu_host_${id}`;
@@ -29,22 +30,32 @@ export async function myPartyIds(): Promise<{ id: string; role: 'host' | 'guest'
   return [...out].map(([id, role]) => ({ id, role }));
 }
 
-// "This phone answered for child X": the cookie is `<guestId>.<signature>`. A guest id alone is public
-// (it is in the invitation's child list), so without the signature anyone could pose as another family
-// and read its private note. Secret: KIDDU_GUEST_SECRET, else the admin key; with neither, no pre-fill.
+// "This phone gave the latest answer for child X": the cookie is `<guestId>.<signature>`. A guest id alone is public
+// (it is in the invitation's child list). The signature also covers when that child was last answered for, so it
+// stops counting as soon as another phone answers. Families still see "the time changed" with an old cookie.
 export const guestCookie = (partyId: string) => `kiddu_party_${partyId}`;
-const guestSecret = () => process.env.KIDDU_GUEST_SECRET || process.env.KIDDU_ADMIN_KEY || '';
-const sign = (secret: string, partyId: string, guestId: string) => createHmac('sha256', secret).update(`kiddu-guest-v1:${partyId}:${guestId}`).digest('base64url');
 
-export function guestCookieValue(partyId: string, guestId: string): string {
-  const secret = guestSecret();
-  return secret ? `${guestId}.${sign(secret, partyId, guestId)}` : guestId;
+// The signing secret is random and made by the site itself: never the admin key, which guests could then guess at.
+const SECRET_KEY = 'secret:guest';
+let secret: string | null = null;
+async function guestSecret(create: boolean): Promise<string | null> {
+  secret ??= await store().get<string>(SECRET_KEY);
+  if (!secret && create) secret = await store().update<string>(SECRET_KEY, (s) => s ?? randomBytes(32).toString('base64url'));
+  return secret;
 }
-/** The guest this phone answered for, only when the cookie carries a valid signature. */
-export function guestFromCookie(partyId: string, value: string | undefined): string | null {
-  const secret = guestSecret();
+const sign = (key: string, partyId: string, g: Pick<Guest, 'id' | 'answeredMs'>) => createHmac('sha256', key).update(`kiddu-guest-v2:${partyId}:${g.id}:${g.answeredMs ?? 0}`).digest();
+
+export async function guestCookieValue(partyId: string, g: Pick<Guest, 'id' | 'answeredMs'>): Promise<string> {
+  return `${g.id}.${sign((await guestSecret(true))!, partyId, g).toString('base64url')}`;
+}
+/** Tells for any child of this party whether the phone with this cookie gave the latest answer. */
+export async function answeredLast(partyId: string, value: string | undefined): Promise<(g: Pick<Guest, 'id' | 'answeredMs'>) => boolean> {
   const m = /^([\w-]{1,40})\.([\w-]{43})$/.exec(value ?? '');
-  if (!secret || !m) return null;
-  const want = Buffer.from(sign(secret, partyId, m[1])), got = Buffer.from(m[2]);
-  return want.length === got.length && timingSafeEqual(want, got) ? m[1] : null;
+  const key = m && (await guestSecret(false));
+  if (!m || !key) return () => false;
+  const got = Buffer.from(m[2], 'base64url');
+  return (g) => {
+    const want = sign(key, partyId, g);
+    return g.id === m[1] && !!g.answeredMs && got.length === want.length && timingSafeEqual(got, want);
+  };
 }

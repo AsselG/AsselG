@@ -1,9 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { readForm, see } from '@/lib/http';
 import { now as clock } from '@/lib/server-context';
-import { answerQuestion, clearAnswer, deleteParty, deleteQuestion, deleteUpdate, getParty, newGuest, postUpdate, removePartyImage, saveParty, setPartyImage, updateDetails } from '@/lib/party';
+import { addGuests, answerQuestion, deleteParty, deleteQuestion, deleteUpdate, getParty, postUpdate, removeGuest, removePartyImage, setPartyImage, updateDetails } from '@/lib/party';
 import { readImage } from '@/lib/party-image';
-import { MAX_GUESTS } from '@/lib/party-logic';
 import { readChildren, readDetails } from '@/lib/party-form';
 import { canManage } from '@/lib/party-host';
 import { cleanText } from '@/lib/social-logic';
@@ -26,19 +25,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return see(req, `${page}?saved=1#details`);
   }
   if (action === 'addGuests') {
-    const have = new Set(p.guests.map((g) => g.child.toLowerCase()));
-    for (const name of readChildren(f.get('children'))) {
-      if (p.guests.length >= MAX_GUESTS || have.has(name.toLowerCase())) continue;
-      have.add(name.toLowerCase());
-      p.guests.push(newGuest(name));
-    }
-    await saveParty(p);
+    await addGuests(p, readChildren(f.get('children')));
     return see(req, `${page}#answers`);
   }
   if (action === 'removeGuest') {
-    const gid = f.get('guest');
-    await clearAnswer(p.id, gid);
-    await saveParty({ ...p, guests: p.guests.filter((g) => g.id !== gid) });
+    await removeGuest(p, f.get('guest'));
     return see(req, `${page}#answers`);
   }
   if (action === 'postUpdate') {
