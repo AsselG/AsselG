@@ -228,6 +228,21 @@ had dropped it since. Each fix was taken out in a copy to see its test fail.
 Real agenda (`probes/builder-switch.mts`): one feed gives the same as two, 70 public and 3 without a location; after the change of settings every decision stays.
 Own random days (`probes/builder-random.mts`, rewritten for one feed that changes address, is down or switched off): 2,352 days, no broken rule.
 
+## Round 13: ff30a70 safe with today's settings, two MAJORs open, nothing deployed
+28 Dec 2026, `6607787..ff30a70`: 0 BLOCKER, 2 MAJOR, 3 MINOR; gate green. The four MAJORs of round 12 are closed. The reviewer calls it safe to deploy with
+today's settings, and with the proposed ones as long as the feed block is replaced in one edit and web pages stay off. Not deployed: the condition was
+that nothing serious is open. All five reproduced here with the reviewer's probe. No fix started; Assel decides.
+| Finding | Needs |
+|---|---|
+| M1 Published while its feed was off, then dropped by the feed at its new address: stays public | a feed switched off, and on again at another address |
+| M2 A web page read by hand publishes what the feed had dropped, announced or moved | a `type: web` source switched on, and auto-publish |
+| m1 A new address asks again about an event confirmed although "cancelled" | another address |
+| m2 An event an editor decided on leaves the category for children without a question | the proposed settings |
+| m3 The old feed block left in the file as a second one: its past events stay in the queue | two feed blocks switched on |
+
+The builder's random days find M1 with `SEED=13`; the two seeds run before the commit did not. Proposed: the feed of a town is one source whatever its
+address (M1, m1, m3), and an event from a web page always waits for the editor (M2).
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
