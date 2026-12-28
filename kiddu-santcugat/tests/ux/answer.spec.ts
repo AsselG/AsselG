@@ -44,7 +44,7 @@ test('the number of adults is never shown to a guest, and a form left alone does
   // The other parent, first visit, own phone, does not touch the field.
   await dad.goto(party);
   await expect(adults(dad)).toHaveValue('');
-  await expect(dad.getByTestId('party-adults-keep')).toBeVisible();
+  await expect(dad.getByTestId('party-adults-keep'), 'empty keeps the old number, so "nobody" has to be written').toHaveText('Write 0 if nobody stays. Empty keeps the number already sent.');
   await dad.getByTestId('party-child').selectOption(pau);
   await dad.getByRole('radio', { name: "Yes, we'll be there" }).check();
   await dad.getByTestId('party-food').selectOption('Pasta');

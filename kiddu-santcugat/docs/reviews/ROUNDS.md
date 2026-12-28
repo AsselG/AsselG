@@ -84,6 +84,16 @@ sometimes a made-up 0. The rule now: **the public form never contains a private 
 | m2 Switching to another child carried the first child's answer over | fixed: those answers are emptied, the note being written stays (needs JavaScript) |
 | m3 Privacy page left out adults, classes and a useful contact | adults and classes added in three languages. The contact waits for Assel |
 
+## Round 6: ef2ea32 cleared and deployed
+28 Dec 2026, deploy `6b3236ea9b0b3e924bffe1e8`. Smoke script, note probe (19 guest ids, 0 notes) and `/api/health` passed on the live site.
+The two serious findings (L1, L2) were about the version it replaced. Of the four small ones in ef2ea32:
+| Finding | Outcome |
+|---|---|
+| N1 The adults help says "leave it empty if nobody stays", but empty keeps the old number | fixed after ef2ea32 (text in three languages, checked in the browser test); not live yet |
+| N2 After a "no", empty does not bring the old number back | open |
+| N3 Another child, leave, Back, first child again: the sister is removed | open |
+| N4 Changing the child before the scripts load carries the first child's answers over | open |
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
