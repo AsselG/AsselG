@@ -22,7 +22,14 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
    - *Both are under "Taken off by the source"* in the queue. If the organiser tells you it does take place, tick the box and publish. It stays until the source says something new.
    - *Its source was switched off:* its events go to the queue once, because nobody would notice a cancellation. What the editor then publishes stays.
    - *A review page left open:* if the event changed meanwhile, nothing is saved. A button pressed while the job runs wins over the job.
+   - *A second entry says "cancelled"* while the first (same title, day, time and place) is still listed: the first goes off and the editor is asked, once (Assel, 28 Dec 2026).
+   - *The words in `config/sources.yaml`* (`titles_with`, `titles_without`) decide which **new** events come in. An event Kiddu already knows is always read. If its new title no longer passes and no other feed lists it, the editor is asked. To drop one that is already in, reject it.
+   - *Only the text changed:* the new part is highlighted under "Source text", and what disappeared is listed below it.
    - *Two entries with the same title, time and place* are two events. If the editor refused the first, the second is refused too.
+   On the review page:
+   - *A new place* needs a new point on the map: choose it in "Known place", or type the coordinates. If only the name was wrong, tick that the point is right.
+   - *Choose or type, not both:* if you pick "The source now" and also type something else in the same field, or pick a place in the list and also type one, nothing is saved and the page says why.
+   - *An event* needs a starting day and cannot end before it starts.
 7. **Publishing:** with `publishing.auto_publish: false` (pilot default) everything waits in the review queue. With it on, only drafts with confidence ≥ `auto_publish_min_confidence`, no issues and a known place publish themselves (marked "auto"). What an editor changed is never overwritten, and what an editor took off never comes back by itself.
 8. **Cost guard:** when this month's AI spend reaches `ai.monthly_budget_eur`, the pipeline stops calling the AI and only does freshness checks; the dashboard shows an alert.
 

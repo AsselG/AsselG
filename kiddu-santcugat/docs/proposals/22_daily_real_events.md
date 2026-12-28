@@ -78,7 +78,8 @@ Feature: Real events and places, every morning
 ## Decided by Assel, 28 December 2026
 After an editor decides on an event, any change in the town hall's entry takes it off the site and asks the editor again; the review page shows
 both versions; decisions are remembered for months. Events nobody decided on keep following the town hall by themselves, except when the text
-announces a change.
+announces a change. When a second entry with the same title, day, time and place says "cancelled", the first one goes off and the editor is asked.
+The title words of a feed decide only which new events come in.
 
 Public parks, squares and playgrounds are open to everyone, so they show on whatever day a parent picks, even without listed hours. Hours that
 are listed still count, and other places without hours (a library, a museum) show only under "Any time". Optional line for feature 02:

@@ -82,11 +82,15 @@ export const factsOf = (f: FeedItem) => createHash('sha1').update(JSON.stringify
 ])).digest('hex').slice(0, 16);
 /** The same, said by a title with "cancelled" in it. */
 export const cancelledFacts = (facts: string) => `cancelled|${facts}`;
+/** The feed's own number for an event, with the address of its site; with or without "www." it is the same site. */
+export const eventNumber = (host: string, guid: string) => (guid ? `${host.replace(/^www\./, '')}#${guid}` : undefined);
 /** The feed no longer lists it. */
 export const GONE = 'gone';
 /** An event of one day lasts until it starts (then a feed may simply drop it), without a time until its day is over; one of several days until its end. */
 export const untilOf = (i: { start?: string; end?: string }) => (i.end && i.end.slice(0, 10) > (i.start ?? '').slice(0, 10) ? i.end : (i.start ?? '').replace('T00:00', 'T23:59'));
 
+/** Day (with the last day, if there is one) and time as the feed writes them. */
+export const whenText = (f: FeedItem) => `${f.datainici}${f.datafi && f.datafi !== f.datainici ? ` - ${f.datafi}` : ''} ${f.hora}`.trim();
 /** Builds a draft from a structured feed item. Facts come from the feed; the town hall's own text is not copied. */
 export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; defaultTown: string; keepPast?: boolean }): Verified {
   const issues: string[] = [];
@@ -116,5 +120,5 @@ export function feedToDraft(f: FeedItem, ctx: { now: string; places: Place[]; de
     placeName: f.lloc || undefined, address: place?.address, town: ctx.defaultTown,
     start, end, sourceUrl: /^https?:\/\//.test(f.link) ? f.link : '', lastChecked: ctx.now.slice(0, 10),
   };
-  return { item, evidence: { title, date: `${f.datainici} ${f.hora}`.trim(), price: null, age: null, place: f.lloc || null }, issues, confidence: Math.max(0, Math.round(confidence * 100) / 100) };
+  return { item, evidence: { title, date: whenText(f), price: null, age: null, place: f.lloc || null }, issues, confidence: Math.max(0, Math.round(confidence * 100) / 100) };
 }

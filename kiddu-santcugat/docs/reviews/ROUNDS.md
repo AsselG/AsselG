@@ -166,15 +166,26 @@ Tests: `tests/unit/after-publishing.test.ts`, `tests/unit/spread.test.ts`, `test
 
 ## Round 10: 17435cc not cleared, nothing deployed
 28 Dec 2026, `ffa7d47..17435cc`: 0 BLOCKER, 4 MAJOR, 8 MINOR; gate green. The five MAJORs of round 9 are closed. Reproduced here with the
-reviewer's probes: M1-M4, m1-m6. m7 (dark mode contrast) and m8 (five parts without a failing test) not rerun. No fix started; Assel decides.
-| Finding | Proposed |
+reviewer's probes: M1-M4, m1-m6. m7 and m8 not rerun before fixing. Assel asked to fix all 12, and decided m6: take it off and ask.
+| Finding | Outcome |
 |---|---|
-| M1 The "Known place" list wins over the place the editor typed (also in the live version, which has no published events) | use the list only when the editor changed it; ask when both changed |
-| M2 With a word filter, a renamed event counts as gone; once republished, its later moves are missed | the filter decides only about new events |
-| M3 Without a time in the feed, a changed last day is not shown | compare and show both days |
-| M4 An open page misses a second change of only the last day or the map point | put the source's fingerprint in the page's mark |
+| M1 The "Known place" list wins over the place the editor typed | fixed: the list counts only when changed; list and fields both changed: nothing saved. Also new: a new name on the old point needs a tick |
+| M2 With a word filter, a renamed event counts as gone | fixed: the words decide only about new events; undecided and out of the filter: the editor is asked |
+| M3 Without a time, a changed last day is not shown | fixed, and in the source text; the clock time an editor filled in stays |
+| M4 An open page misses a second change of the last day or the point | fixed: the source's fingerprint is in the page's mark |
+| m1 Moved point: both choices read the same | fixed: distance, coordinates and a map link |
+| m2 Only the text changed, nothing says so | fixed: said, a notice is named, the new part is highlighted, removed text is listed |
+| m3 "And back again" when it did not go back | fixed: saving answers the question |
+| m4 "Not published" while families see it | fixed: nothing is stored, and the page says so |
+| m5 Events of a deleted source stay in the queue | fixed |
+| m6 Cancellation written as a second entry | the first goes off and the editor is asked, once |
+| m7 Dark mode contrast of highlighted text | fixed, with a test (at least 4.5) |
+| m8 Five parts without a failing test | tests added; each seen failing with its part removed |
 
-m6 needs a decision: a cancellation written as a second entry, while the first is still listed. Proposed: ask the editor.
+Found while fixing, also fixed: typing a value and choosing the source's version at once lost the typed one; an event could be published without a
+day or ending before it starts; an address with or without "www." is now the same site for the event numbers (from the review's limits).
+The reviewer's random days with five new seeds (3,430 days, 6,860 presses): no broken rule. Real agenda, both settings: every public event matches the feed.
+Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/editor.spec.ts`.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).

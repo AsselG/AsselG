@@ -38,6 +38,10 @@ export interface Draft {
   confirmed?: boolean;
   /** What each source (by page) said when an editor decided. When a source says something else, the editor is asked again. */
   decided?: Record<string, string>;
+  /** The text of each source when an editor decided, to show what is new in it. */
+  read?: Record<string, string>;
+  /** Second entries (by number) that say this event is cancelled, and what they said when the editor was asked. */
+  second?: Record<string, string>;
   /** Its source is switched off, so nobody would notice a cancellation: the editor was told. */
   unread?: boolean;
 }
@@ -121,34 +125,61 @@ export function itemOf(d: Draft, origin: 'auto' | 'editor', now: string): Item {
   if (d.item.lat == null || d.item.lng == null) throw new PublishError('needs a location');
   return { ...d.item, lat: d.item.lat, lng: d.item.lng, id: itemIdOf(d.id), status: 'published', origin, sources: d.sources.map((s) => s.url), lastChecked: origin === 'auto' ? d.item.lastChecked : dateOf(now) };
 }
+/** The question "the source changed": asked by the daily job, answered when the editor saves or publishes. */
+export const CHANGED = 'changed at the source after you decided';
 /** Remembers what the sources said at the moment of an editor's decision. Unknown (older drafts) counts as "look again". */
-export const decide = (d: Draft) => { d.decided = Object.fromEntries(d.sources.map((s) => [s.url, s.facts ?? ''])); };
+export const decide = (d: Draft) => {
+  d.issues = d.issues.filter((x) => !x.startsWith(ASK + CHANGED));
+  d.decided = Object.fromEntries(d.sources.map((s) => [s.url, s.facts ?? '']));
+  d.read = Object.fromEntries(d.sources.map((s) => [s.url, s.excerpt]));
+};
+/** A text in sentences and lines; `fresh`: not in the text of before. */
+export function newParts(text: string, before: string | undefined): { text: string; fresh: boolean }[] {
+  const parts = (t: string) => t.split(/(?<=[.!?]\s)|(?<=\n)/), known = new Set(before === undefined ? [] : parts(before).map((x) => norm(x)));
+  return parts(text).map((x) => ({ text: x, fresh: before !== undefined && !!norm(x) && !known.has(norm(x)) }));
+}
 /** Changes whenever the source says something else, or somebody else changed the draft: an old page must not decide on a new draft. */
 export const seenOf = (d: Draft) => {
   const { lastChecked: _, ...item } = d.item; // the day it was read changes every morning
-  return createHash('sha1').update(JSON.stringify([d.status, item, d.issues, d.cancelledBy, d.sources.map((s) => [s.url, s.excerpt])])).digest('hex').slice(0, 16);
+  return createHash('sha1').update(JSON.stringify([d.status, item, d.issues, d.cancelledBy, d.sources.map((s) => [s.url, s.excerpt, s.facts])])).digest('hex').slice(0, 16);
 };
-const when = (i: Says) => (i.start ? `${i.start.slice(11) === '00:00' ? `${i.start.slice(0, 10)} (no time given)` : i.start.replace('T', ' ')}${i.end ? ` to ${i.end.replace('T', ' ')}` : ''}` : 'no date');
+const day = (t: string | undefined) => (t ?? '').slice(0, 10), clock = (t: string | undefined) => (t ?? '').slice(11);
+const noTime = (i: Says) => clock(i.start) === '00:00';
+/** The clock time an editor filled in; a source without a time does not take it away. */
+const filledIn = (theirs: Says, mine?: Says) => (noTime(theirs) && mine?.start && !noTime(mine) ? clock(mine.start) : '');
+const when = (i: Says, mine?: Says) => {
+  if (!i.start) return 'no date';
+  if (!noTime(i)) return `${i.start.replace('T', ' ')}${i.end ? ` to ${i.end.replace('T', ' ')}` : ''}`;
+  return `${day(i.start)}${i.end && day(i.end) !== day(i.start) ? ` to ${day(i.end)}` : ''} (no time given${filledIn(i, mine) ? `; ${filledIn(i, mine)} from the draft stays` : ''})`;
+};
+/** Kilometres between two points, when both are known. */
+const apart = (a: Says, b?: Says) => (a.lat == null || a.lng == null || b?.lat == null || b.lng == null ? null : distanceKm(a.lat, a.lng, b.lat, b.lng));
+const SAME_POINT_KM = 0.15;
 const ages = (i: Says) => (i.ageMin == null && i.ageMax == null ? 'not given' : `${i.ageMin ?? 0} to ${i.ageMax ?? '…'}`);
 /** "Pl. Joan Borràs" is "Plaça de Joan Borràs" (data/places.json). */
 const samePlace = (a: string, b: string) => { const known = (x: string) => matchPlace(loadPlaces(), x)?.id; return norm(a) === norm(b) || (!!known(a) && known(a) === known(b)); };
 /** What can differ between an editor's version and the source's. `same`: nothing to choose (also when the source does not say). */
-const GROUPS: { key: string; label: string; show: (i: Says) => string; same: (theirs: Says, mine: Says) => boolean; take: (theirs: Says) => Partial<DraftItem> }[] = [
+const GROUPS: { key: string; label: string; show: (i: Says, mine?: Says) => string; same: (theirs: Says, mine: Says) => boolean; take: (theirs: Says, mine: Says) => Partial<DraftItem> }[] = [
   { key: 'title', label: 'Title', show: (i) => i.title ?? '', same: (a, b) => a.title === undefined || norm(a.title) === norm(b.title ?? ''), take: () => ({}) },
-  { key: 'when', label: 'When', show: when, take: (a) => ({ start: a.start, end: a.end }),
-    same: (a, b) => (a.start?.slice(11) === '00:00' ? a.start.slice(0, 10) === b.start?.slice(0, 10) : a.start === b.start && (a.end ?? '') === (b.end ?? '')) },
-  { key: 'where', label: 'Where', show: (i) => `${i.placeName ?? 'no place given'}${i.lat == null ? ' (not on the map)' : ''}`,
-    same: (a, b) => samePlace(a.placeName ?? '', b.placeName ?? '') && (a.lat == null || a.lng == null || (b.lat != null && b.lng != null && distanceKm(a.lat, a.lng, b.lat, b.lng) < 0.15)),
+  { key: 'when', label: 'When', show: when,
+    same: (a, b) => (noTime(a) ? day(a.start) === day(b.start) && day(a.end ?? a.start) === day(b.end ?? b.start) : a.start === b.start && (a.end ?? '') === (b.end ?? '')),
+    take: (a, b) => {
+      const at = filledIn(a, b), first = day(a.start), last = day(a.end ?? a.start), until = clock(b.end);
+      if (!at) return { start: a.start, end: a.end };
+      return { start: `${first}T${at}`, end: last !== first ? `${last}T${until || '23:59'}` : until > at ? `${first}T${until}` : undefined };
+    } },
+  { key: 'where', label: 'Where', show: (i, b) => `${i.placeName ?? 'no place given'}${i.lat == null ? ' (not on the map)' : (apart(i, b) ?? 0) < SAME_POINT_KM ? '' : `, ${apart(i, b)!.toFixed(1)} km from the draft's point (${i.lat.toFixed(4)}, ${i.lng!.toFixed(4)})`}`,
+    same: (a, b) => samePlace(a.placeName ?? '', b.placeName ?? '') && (a.lat == null || a.lng == null || (apart(a, b) ?? Infinity) < SAME_POINT_KM),
     take: (a) => ({ placeName: a.placeName, address: a.address, lat: a.lat ?? null, lng: a.lng ?? null }) },
   { key: 'price', label: 'Price', show: (i) => (i.price == null ? 'not given' : `€${i.price}`), same: (a, b) => a.price == null || a.price === b.price, take: (a) => ({ price: a.price }) },
   { key: 'age', label: 'Age', show: ages, same: (a, b) => (a.ageMin == null && a.ageMax == null) || (a.ageMin === b.ageMin && a.ageMax === b.ageMax), take: (a) => ({ ageMin: a.ageMin, ageMax: a.ageMax }) },
 ];
-export interface Difference { key: string; label: string; mine: string; theirs: { label: string; says: Says }[] }
+export interface Difference { key: string; label: string; mine: string; theirs: { label: string; says: Says; map?: string }[] }
 /** Where the draft (as an editor left it) and its sources say something else now. An editor chooses before publishing. */
 export function differences(d: Draft): Difference[] {
   const mine: Says = { ...d.item, title: firstText(d.item.title) };
   return GROUPS.flatMap((g) => {
-    const theirs = d.sources.flatMap((s) => (s.says && !g.same(s.says, mine) ? [{ label: g.show(s.says), says: s.says }] : []));
+    const theirs = d.sources.flatMap((s) => (s.says && !g.same(s.says, mine) ? [{ label: g.show(s.says, mine), says: s.says, ...(g.key === 'where' && s.says.lat != null && { map: `https://www.openstreetmap.org/?mlat=${s.says.lat}&mlon=${s.says.lng}#map=17/${s.says.lat}/${s.says.lng}` }) }] : []));
     const unique = theirs.filter((t, n) => theirs.findIndex((x) => x.label === t.label) === n);
     return unique.length ? [{ key: g.key, label: g.label, mine: g.show(mine), theirs: unique }] : [];
   });
@@ -156,7 +187,7 @@ export function differences(d: Draft): Difference[] {
 /** Puts the source's version of one difference into the draft. */
 export function takeTheirs(d: Draft, key: string, says: Says) {
   if (key === 'title') d.item.title = { [d.item.originalLanguage ?? 'ca']: says.title! };
-  else Object.assign(d.item, GROUPS.find((g) => g.key === key)!.take(says));
+  else Object.assign(d.item, GROUPS.find((g) => g.key === key)!.take(says, { ...d.item, title: undefined }));
 }
 /** When and where, in one line: as the sources say now, or the draft itself when they do not say. */
 export const nowSays = (d: Draft) => {

@@ -67,6 +67,67 @@ test('cancelled events can be found, and a published one is not changed with "Sa
   await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0); await expect(page.getByTestId('live-note')).toBeVisible();
 });
 
+/** Independent review round 10. */
+const item = (id: string) => JSON.parse(readFileSync(`${S}/${encodeURIComponent('catalogue:items')}.json`, 'utf8'))[`s-${id}`];
+const publish = (page: Page) => page.getByRole('button', { name: 'Publish' }).click();
+const known = JSON.parse(readFileSync('tests/fixtures/places.json', 'utf8')) as { id: string; name: string; address: string; lat: number; lng: number }[];
+const atKnown = (id: string, o: Record<string, unknown> = {}) => { const d = draft(id, o), p = { placeName: known[1].name, address: known[1].address, lat: known[1].lat, lng: known[1].lng }; Object.assign(d.item, p); Object.assign(d.sources[0].says, p); return d; };
+
+test('the place the editor types is the place that is published (M1)', async ({ page }) => {
+  const id = `pl${Date.now()}`; put(atKnown(id)); await open(page, id);
+  await expect(page.locator('#knownPlace'), 'the list still says the old place').toHaveValue(known[1].id);
+  await page.locator('#placeName').fill('Teatre Nou'); await publish(page);
+  await expect(page.getByTestId('admin-error'), 'the point is still the old one').toContainText('point'); expect(isPublic(id)).toBe(false);
+  await page.locator('#placeName').fill('Teatre Nou'); await page.locator('#address').fill('Carrer Nou 1'); await page.locator('#lat').fill('41.47'); await page.locator('#lng').fill('2.06');
+  await publish(page); await page.waitForURL(/\/admin\/queue$/);
+  expect(item(id)).toMatchObject({ placeName: 'Teatre Nou', address: 'Carrer Nou 1', lat: 41.47, lng: 2.06 });
+});
+
+test('another known place, a corrected name with the same point, and both at once', async ({ page }) => {
+  const id = `kp${Date.now()}`; put(atKnown(id)); await open(page, id);
+  await page.locator('#knownPlace').selectOption(known[2].id); await page.locator('#placeName').fill('Teatre Nou'); await publish(page);
+  await expect(page.getByTestId('admin-error')).toContainText('list'); expect(isPublic(id)).toBe(false);
+  await page.locator('#knownPlace').selectOption(known[2].id); await publish(page); await page.waitForURL(/\/admin\/queue$/);
+  expect(item(id)).toMatchObject({ placeName: known[2].name, lat: known[2].lat, lng: known[2].lng });
+  await open(page, id); await page.locator('#placeName').fill('Teatre, sala 2'); await page.getByTestId('difference').getByLabel(/^The draft/).check(); await page.getByLabel(/point on the map is right/).check(); await publish(page); await page.waitForURL(/\/admin\/queue$/);
+  expect(item(id)).toMatchObject({ placeName: 'Teatre, sala 2', lat: known[2].lat });
+});
+
+test('typing a time and choosing the source at once: nothing is lost silently', async ({ page }) => {
+  const id = `bo${Date.now()}`, d = draft(id, { edited: true }); d.sources[0].says.start = '2027-01-05T17:00'; put(d); await open(page, id);
+  await page.locator('#start').fill('2027-01-05T18:00'); await page.getByTestId('difference').getByLabel(/17:00/).check(); await publish(page);
+  await expect(page.getByTestId('admin-error')).toContainText('both'); expect(isPublic(id)).toBe(false);
+  await page.locator('#start').fill('2027-01-05T18:00'); await page.getByTestId('difference').getByLabel(/^The draft/).check(); await publish(page); await page.waitForURL(/\/admin\/queue$/);
+  expect(item(id).start).toBe('2027-01-05T18:00');
+});
+
+test('no event without a day, or that ends before it starts', async ({ page }) => {
+  const id = `da${Date.now()}`; put(draft(id)); await open(page, id);
+  await page.locator('#start').fill(''); await publish(page); await expect(page.getByTestId('admin-error')).toContainText('starts'); expect(isPublic(id)).toBe(false);
+  await page.locator('#end').fill('2027-01-04T10:00'); await publish(page); await expect(page.getByTestId('admin-error')).toContainText('starts'); expect(isPublic(id)).toBe(false);
+});
+
+test('a published event is not half changed when Publish is refused (m4, m8)', async ({ page }) => {
+  const id = `ha${Date.now()}`, d = draft(id, { edited: true, confirmed: true, cancelledBy: ['https://example.org/feed'] }); put(d); await open(page, id);
+  await page.getByLabel(/I checked/).check(); await publish(page); await page.waitForURL(/\/admin\/queue$/); const before = readFileSync(file(id), 'utf8');
+  await open(page, id); await page.locator('#start').fill('2027-01-05T18:00'); await publish(page);
+  await expect(page.getByTestId('admin-error')).toContainText('Families still see'); expect(readFileSync(file(id), 'utf8')).toBe(before); expect(item(id).start).toBe('2027-01-05T11:00');
+  const seen = await page.locator('input[name="seen"]').inputValue();
+  const r = await page.request.post('/api/admin/draft', { maxRedirects: 0, form: { lang: 'en', id, seen, action: 'save', title: 'Altre' } });
+  expect(r.headers()['location']).toContain('error=live'); expect(readFileSync(file(id), 'utf8')).toBe(before);
+});
+
+test('the review page is readable in the dark, and marks what is new in the text (m2, m7)', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const id = `dk${Date.now()}`, d = draft(id, { edited: true }); d.sources[0].excerpt = 'Conta contes. Nou horari: 17 h'; put({ ...d, read: { [d.sources[0].url]: 'Conta contes. Porteu coixí.' }, decided: {} }); await open(page, id);
+  await expect(page.getByTestId('source-text').locator('mark')).toHaveText('Nou horari: 17 h'); await expect(page.getByTestId('text-removed')).toContainText('Porteu coixí');
+  const ratio = await page.getByTestId('source-text').locator('mark').evaluate((m) => {
+    const c = (x: string) => { const [r, g, b] = x.match(/[\d.]+/g)!.map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const s = getComputedStyle(m), a = c(s.color), b = c(s.backgroundColor); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
+  expect(ratio).toBeGreaterThan(4.5);
+});
+
 test('no plan for an event that is over', async ({ page, baseURL }) => {
   await page.context().addCookies([{ name: 'kiddu_now', value: '2026-11-15T09:00', url: baseURL! }]); // the concert was on the 14th
   await page.goto('/en/plan/new?item=e-concert-sat');

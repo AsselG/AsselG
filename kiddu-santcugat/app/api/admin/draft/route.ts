@@ -1,8 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { isAdmin } from '@/lib/admin';
-import { ChangedError, decide, differences, getDraft, publishDraft, PublishError, rejectDraft, replaceDraft, seenOf, takeTheirs } from '@/lib/gathering';
-import { loadPlaces } from '@/lib/places';
+import { ChangedError, decide, differences, firstText, getDraft, publishDraft, PublishError, rejectDraft, replaceDraft, seenOf, takeTheirs } from '@/lib/gathering';
+import { loadPlaces, placeAt } from '@/lib/places';
 import { pickAllowed, cleanText } from '@/lib/social-logic';
 import { siteConfig } from '@/lib/config';
 import { readForm, see } from '@/lib/http';
@@ -42,7 +42,25 @@ export async function POST(req: NextRequest) {
   if (choices.some((x) => x.pick !== 'mine' && !(/^\d$/.test(x.pick) && x.theirs[Number(x.pick)]))) return see(req, `${back}?error=choose`);
 
   // Apply the editor's fields.
-  const lang = d.item.originalLanguage ?? 'ca';
+  const lang = d.item.originalLanguage ?? 'ca', wasLive = d.status === 'published', refuse = (why: string) => see(req, `${back}?error=${why}`);
+  // What did the editor change? Read the old value the same way as the new one, so that a long name is not "changed".
+  const places = loadPlaces(), list = form.get('knownPlace'), text = (n: number) => (v: string) => cleanText(v, n);
+  const touched = (name: string, old: unknown, read: (v: string) => unknown) => (read(form.get(name)) || null) !== (read(String(old ?? '')) || null);
+  const at = (max: number) => (v: string) => num(v, -max, max)?.toString();
+  const by = {
+    list: list !== (placeAt(places, d.item)?.id ?? ''), name: touched('placeName', d.item.placeName, text(80)), address: touched('address', d.item.address, text(120)),
+    point: touched('lat', d.item.lat, at(90)) || touched('lng', d.item.lng, at(180)),
+  };
+  const amount = (max: number) => (v: string) => num(v, 0, max)?.toString();
+  const typed: Record<string, boolean> = {
+    title: touched('title', firstText(d.item.title), text(120)), when: touched('start', d.item.start, dt) || touched('end', d.item.end, dt), where: by.list || by.name || by.address || by.point,
+    price: touched('price', d.item.price, amount(500)), age: touched('ageMin', d.item.ageMin, amount(17)) || touched('ageMax', d.item.ageMax, amount(17)),
+  };
+  if (choices.some((x) => x.pick !== 'mine' && typed[x.key])) return refuse('both');
+  if (by.list && list && (by.name || by.address || by.point)) return refuse('place');
+  // A new name on the old point sends families to the old place.
+  if (d.item.lat != null && !(by.list && list) && !by.point && (by.list || by.name || (by.address && !!d.item.address)) && form.get('pointOk') !== 'yes') return refuse('point');
+
   const i = d.item;
   const title = cleanText(form.get('title'), 120);
   if (title) i.title = { [lang]: title };
@@ -57,18 +75,19 @@ export async function POST(req: NextRequest) {
   i.placeName = cleanText(form.get('placeName'), 80) || undefined;
   i.address = cleanText(form.get('address'), 120) || undefined;
   i.town = cleanText(form.get('town'), 60) || i.town;
-  const known = loadPlaces().find((p) => p.id === form.get('knownPlace'));
+  const known = by.list ? places.find((p) => p.id === list) : undefined; // only when the editor chose it: it may still say the old place
   if (known) { i.lat = known.lat; i.lng = known.lng; i.placeName = known.name; i.address = known.address; }
   else { const lat = num(form.get('lat'), -90, 90), lng = num(form.get('lng'), -180, 180); i.lat = lat; i.lng = lng; }
   const booking = cleanText(form.get('bookingUrl'), 300);
   i.bookingUrl = /^https?:\/\//.test(booking) ? booking : undefined;
   for (const x of choices) if (x.pick !== 'mine') takeTheirs(d, x.key, x.theirs[Number(x.pick)].says);
+  if (i.type === 'event' && ((action === 'publish' && !i.start) || (i.start && i.end && i.end < i.start))) return refuse('date');
   d.edited = true; d.updatedAt = now;
   if (i.lat != null) d.issues = d.issues.filter((x) => !x.startsWith('Location unknown'));
 
   if (action === 'publish') {
-    if ((d.cancelledBy?.length || d.status === 'withdrawn') && form.get('confirm') !== 'yes') return save(`${back}?error=cancelled`);
-    if (i.lat == null) return save(`${back}?error=location`);
+    if ((d.cancelledBy?.length || d.status === 'withdrawn') && form.get('confirm') !== 'yes') return wasLive ? refuse('cancelled') : save(`${back}?error=cancelled`);
+    if (i.lat == null) return wasLive ? refuse('location') : save(`${back}?error=location`);
     d.confirmed = d.cancelledBy?.length ? true : undefined;
     try { await publishDraft(d, 'editor', now, read); }
     catch (e) { if (e instanceof ChangedError) return changed(); if (e instanceof PublishError) return see(req, `${back}?error=location`); throw e; }
