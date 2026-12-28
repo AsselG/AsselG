@@ -205,6 +205,21 @@ Own random days (`probes/builder-random.mts`): two feeds that disagree, are down
 found three of these gaps; after the last fix 3,808 days without a broken rule. The reviewer's random days with five new seeds: no broken rule.
 Tests: `tests/unit/after-publishing.test.ts`, `tests/ux/editor.spec.ts`.
 
+## Round 12: 6607787 not cleared for the proposed settings, nothing deployed
+28 Dec 2026, `eb1c35e..6607787`: 0 BLOCKER, 4 MAJOR, 5 MINOR; gate green. The three MAJORs of round 11 are closed. The reviewer calls it safe with
+today's settings (one feed, nothing publishes itself). Not deployed: the condition was that nothing serious is open. Reproduced here: M1-M4, m1, m2.
+m3-m5 not rerun. No fix started; Assel decides.
+| Finding | Needs two feeds |
+|---|---|
+| M1 A feed that was down puts the old time back | yes |
+| M2 The page an editor relied on drops the event, nobody is asked | yes |
+| M3 A warning ends when the feed that raised it drops the event | yes |
+| M4 New feed address: a return to the first time is not asked | no |
+
+Proposed: read one feed. Checked in the feeds saved on 28 Dec: all 40 entries of the children's feed are in the whole agenda (254) with the same facts, and
+they are exactly its 40 entries of the type "Infantils". One feed, "type Infantils, or these words in the title", brings the same events, and M1-M3 cannot
+happen. M4: compare a new page with the draft, not with the first version. m1 needs a decision: a second, cancelled entry with a slightly different title.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
