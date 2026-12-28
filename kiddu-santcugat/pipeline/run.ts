@@ -24,7 +24,7 @@ export function loadSources(): SourcesFile {
   return YAML.parse(fs.readFileSync(p, 'utf8'));
 }
 
-const now = () => (testHooksOn() && process.env.KIDDU_NOW) || toNaive(new Date());
+export const now = () => (testHooksOn() && process.env.KIDDU_NOW) || toNaive(new Date());
 const hash = (s: string) => createHash('sha1').update(s).digest('hex');
 const log = (...a: unknown[]) => console.error('[pipeline]', ...a);
 

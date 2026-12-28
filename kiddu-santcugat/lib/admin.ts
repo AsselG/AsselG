@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 
@@ -8,7 +8,9 @@ const sign = (key: string) => createHmac('sha256', key).update('kiddu-admin-v1')
 
 export function adminCookieFor(key: string): string | null {
   const admin = process.env.KIDDU_ADMIN_KEY;
-  if (!admin || key.length !== admin.length || !timingSafeEqual(Buffer.from(key), Buffer.from(admin))) return null;
+  // Compare hashes: any input is fine (accents too) and nothing tells how long the key is.
+  const hash = (s: string) => createHash('sha256').update(s).digest();
+  if (!admin || !timingSafeEqual(hash(key), hash(admin))) return null;
   return sign(admin);
 }
 

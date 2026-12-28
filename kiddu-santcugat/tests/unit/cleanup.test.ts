@@ -53,4 +53,23 @@ describe('purgeExpired', () => {
   it('does nothing when nothing has expired', async () => {
     expect(await purgeExpired(NOW)).toEqual({ parties: 0, plans: 0, orphans: 0, counters: 0 });
   });
+
+  it('a picture left behind without its event is deleted', async () => {
+    await store().setBytes('partyimg:ghostparty02', new Uint8Array([1]));
+    expect(await purgeExpired(NOW)).toMatchObject({ orphans: 1 });
+    expect(await store().getBytes('partyimg:ghostparty02')).toBeNull();
+  });
+
+  it('a run that is out of time goes on from there next time, until everything was looked at', async () => {
+    const old: { id: string }[] = [];
+    for (let i = 0; i < 4; i++) old.push((await createHostedParty(party('2026-10-01T17:00'), ['Pau'], '2026-09-20T10:00'))!.party);
+    const oldPlan = await createPlan(plan('2026-10-20T11:00'), '2026-10-01T10:00');
+    let runs = 0, r;
+    do { r = await purgeExpired(NOW, 0); runs++; } while (r.stopped && runs < 100); // no time at all: one key per run
+    expect(runs).toBeGreaterThan(4);
+    expect(runs).toBeLessThan(100);
+    const keys = await store().list('');
+    expect(keys.filter((k) => [...old, oldPlan].some((x) => k.includes(x.id)))).toEqual([]);
+    expect(keys).not.toContain('cleanup:next');
+  });
 });

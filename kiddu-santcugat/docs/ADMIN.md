@@ -28,6 +28,7 @@ First real run (2026-11-15): the town hall's "Infantils" feed gave 22 upcoming e
 
 ## Admin console
 `https://<site>/en/admin/login` with `KIDDU_ADMIN_KEY` (Netlify > Site configuration > Environment variables).
+The key must be generated, never chosen: 32 or more random characters (`openssl rand -base64 32`). It opens every host page, notes included.
 - **Dashboard:** queue size, AI spend vs budget, last run, every source's status (OK, unchanged, blocked by robots.txt, error...).
 - **Review queue:** lowest confidence first. Each draft shows the fields next to the source text, with the AI's quotes highlighted. Publish, save, or reject with a reason.
 - **Published:** what families see from the pipeline, with "auto" or "editor"; unpublish puts it back in the queue.
