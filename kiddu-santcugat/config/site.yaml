@@ -51,7 +51,7 @@ casals:
   registration_soon_days: 30          # 15: "registration opens soon" badge
 
 catalogue:
-  include_demo_data: true            # set to false for the real pilot: families then see only gathered + approved items
+  include_demo_data: false            # set to false for the real pilot: families then see only gathered + approved items
 
 pipeline:                            # 07, 11, 16: AI gathering of events and activities
   user_agent: "KidduBot/0.1 (+https://kiddu-santcugat.netlify.app/en)"

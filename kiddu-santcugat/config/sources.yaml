@@ -7,12 +7,15 @@ blocklist: []            # domains never fetched, e.g. [example.com]
 
 areas:
   sant-cugat:
-    - id: ajuntament-infantils-rss
-      name: Ajuntament de Sant Cugat - agenda, category "Infantils" (RSS)
+    - id: ajuntament-agenda-rss
+      name: Ajuntament de Sant Cugat - whole agenda, events for families (RSS)
       type: rss
-      url: https://www.santcugat.cat/download/agenda.rss?idTipus=7
+      url: https://www.santcugat.cat/download/agenda.rss
       enabled: true
-      note: Official feed, checked 2026-11-15. robots.txt allows /download/. Structured fields (date, time, venue, coordinates) are used as given; no AI. The town hall's description text is not copied, only facts plus a link.
+      types_with: [Infantils]      # everything of this category
+      titles_with: [famili, infant, infantil, nens, canalla, titelles, contes, reis, patge, patgessa, fanalets, trenet, cinema de nadal, una hora de magia]   # and from the others, these words
+      titles_without: [va x tu, va per tu, joves, adults, sorteig, conferencia, xerrada]
+      note: Official feed, checked 2026-12-28. robots.txt allowed /download/ on 2026-11-15, and the job checks it every time. The Three Kings parades, the Royal Page and the family film festival are not in "Infantils". Facts plus a link only; no AI.
 
     - id: ajuntament-agenda
       name: Ajuntament de Sant Cugat - agenda (web page)
@@ -43,10 +46,12 @@ areas:
       note: Library events already appear in the town hall feed; enable only if some are missing.
 
     - id: osm-playgrounds
-      name: OpenStreetMap playgrounds and parks
+      name: OpenStreetMap - playgrounds, libraries, museums, indoor play
       type: overpass
-      enabled: false
-      note: Not built yet. Places (not events) come better from OpenStreetMap (ODbL, attribution required).
+      url: https://overpass-api.de/api/interpreter
+      enabled: true
+      refresh_days: 7
+      note: Open data (ODbL). Every place links to its map page and shows the credit. One small question a week.
 
     - id: family-guides
       name: Commercial family guides (Escapada amb nens, Femturisme, Surtdecasa)
