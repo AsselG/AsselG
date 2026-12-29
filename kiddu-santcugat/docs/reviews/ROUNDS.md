@@ -278,6 +278,10 @@ health and the party script are fine.
 - Gap: `pipeline/fetch.ts` drops the reason behind "fetch failed" (`error.cause`), so neither the dashboard nor the logs show it.
 - Until the job can read the feed, no real events on the live site: nobody would notice a cancellation.
 
+Later that day: "Read the sources now" at 09:13 failed the same way, so Netlify's servers are refused. Assel said yes to reading the feed from the Claude cloud
+environment, now and every morning (`scripts/morning-read.sh`, scheduled task "Kiddu morning reading"). First reading 09:18: 34 events listed, 26 new, 14 past
+drafts removed, nothing published, the 16 family records the same. Tried on a copy of the queue first, also without a connection (reports FAILED, changes nothing).
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").

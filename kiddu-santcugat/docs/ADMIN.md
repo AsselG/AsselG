@@ -42,6 +42,11 @@ config/sources.yaml ──► pipeline (npm run pipeline) ──► store (Netli
 ## Every morning, by itself
 `netlify/functions/gather.mjs` runs daily at 04:23 UTC and calls `/api/gather`, which reads the official feeds (every day) and OpenStreetMap (once a week). No AI, no cost. `type: web` sources are left for a run by hand and show "needs AI". The dashboard has a button to read the sources at once, for example after a change in config.
 
+**The feed is read from somewhere else for now.** The town hall's server refuses Netlify's servers (29 Dec 2026), so the site's own run at 04:23 UTC shows
+"fetch failed". The scheduled task "Kiddu morning reading" (Claude, every day at 06:52 in Sant Cugat) runs `scripts/morning-read.sh`, which does the same work
+from the Claude cloud environment with the version that is live. So: look at the newest run on the dashboard; "Read the sources now" fails too.
+After every deploy, put the commit that is live in `docs/LIVE_COMMIT` and push it, or the reading uses the old version and the old settings.
+
 ## Three kinds of sources
 - **Official structured feeds (`type: rss`)**, e.g. the town hall's children's agenda feed: date, time, venue and map coordinates are used as given. **No AI, no cost, no key needed.** Age and price are read from the description with fixed patterns; themes are guessed from keywords (check them in the review queue). The town hall's own description text is not copied: families see the facts and a link to the official page.
 - For a feed that is not only for families: `types_with` lets in every event of these categories; `titles_with` / `titles_without` let in other events whose title has a word starting with one of these, and none of those.
