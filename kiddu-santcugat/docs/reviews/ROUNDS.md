@@ -292,6 +292,9 @@ proposal 22, edited at Assel's request). `auto_publish` stays off: an editor app
 deaa67f (round 14, one MAJOR open). The feed listed 62 events, 28 new; Assel asked to publish all real events: 24 published, 57 public, the four parades included.
 Waiting: two showings that had started, two without a location (Plaça dels Rabassaires, Mercat de Mira-sol), and the empty second entry. The 16 family records are the same.
 From now on the version that is live is in `docs/LIVE_COMMIT`.
+16:38: Assel asked to publish the 19 places as well. Read with the site's own places job from the copy of 29 November (OpenStreetMap refuses this environment), rehearsed on
+a copy of the store, 19 published: 57 events and 19 places are public. From 30 December they say "may be out of date", and they disappear after 27 February unless
+the copy is refreshed or the site reaches OpenStreetMap itself.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
