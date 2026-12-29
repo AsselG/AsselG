@@ -286,7 +286,12 @@ drafts removed, nothing published, the 16 family records the same. Tried on a co
 29 Dec 2026: Assel reviewed the 34 events in the queue and asked to publish them. 33 published at 09:31 with the function behind the editor's button, each only if it was
 still what had been reviewed; tried on a copy first, with the next reading after it (nothing changed). The 16 family records are the same, the party script is fine.
 Left in the queue: "El nostre refugi galàctic" (18 April, no place), an empty second entry of a show that is published, at the Teatre-Auditori Emma Vilarasau.
-Open: with `include_demo_data: true` the map still says "Demo data: these are not real places or events yet" and shows four example places among the real events.
+
+Same day, 16:11: d3d274c deployed (`6b33cd72f852e3f6bb1a86c9`): ff30a70 plus only `config/site.yaml` (Assel: no example data) and `config/sources.yaml` (the two blocks of
+proposal 22, edited at Assel's request). `auto_publish` stays off: an editor approves everything. Gate on d3d274c: 313 unit, 155 browser tests. Not deployed: the fixes of
+deaa67f (round 14, one MAJOR open). The feed listed 62 events, 28 new; Assel asked to publish all real events: 24 published, 57 public, the four parades included.
+Waiting: two showings that had started, two without a location (Plaça dels Rabassaires, Mercat de Mira-sol), and the empty second entry. The 16 family records are the same.
+From now on the version that is live is in `docs/LIVE_COMMIT`.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
