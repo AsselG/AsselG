@@ -282,6 +282,12 @@ Later that day: "Read the sources now" at 09:13 failed the same way, so Netlify'
 environment, now and every morning (`scripts/morning-read.sh`, scheduled task "Kiddu morning reading"). First reading 09:18: 34 events listed, 26 new, 14 past
 drafts removed, nothing published, the 16 family records the same. Tried on a copy of the queue first, also without a connection (reports FAILED, changes nothing).
 
+## First real events on the live site
+29 Dec 2026: Assel reviewed the 34 events in the queue and asked to publish them. 33 published at 09:31 with the function behind the editor's button, each only if it was
+still what had been reviewed; tried on a copy first, with the next reading after it (nothing changed). The 16 family records are the same, the party script is fine.
+Left in the queue: "El nostre refugi galàctic" (18 April, no place), an empty second entry of a show that is published, at the Teatre-Auditori Emma Vilarasau.
+Open: with `include_demo_data: true` the map still says "Demo data: these are not real places or events yet" and shows four example places among the real events.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
