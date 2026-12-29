@@ -269,6 +269,15 @@ Reproduced here on both versions with the reviewer's probe. Six of the eight wer
 Cause of M1, m1, m2 and m3: deaa67f guesses from the stored facts which source is the feed. Proposed: store the kind of source, and keep "its source is no longer read"
 until the new address has answered once. The live version with the proposed settings on the agenda of 28 Dec: 70 public, 3 without a location, as before.
 
+## First morning run on the live site: failed
+29 Dec 2026, 05:23 in Sant Cugat, ff30a70: three attempts within a minute, each "fetch failed" for the town hall's feed. The job had never read the feed from Netlify's
+servers before; the run of 15 November and every probe ran elsewhere. Nothing was changed: 22 drafts (14 over), 0 published, the 16 family records are the same,
+health and the party script are fine.
+- Not the cause: the feed (200 from another network minutes later), its certificate (complete, trusted by Node 22), a server that does not answer (too fast).
+- Likely: the town hall's server refuses connections from Netlify's servers (`us-east-2`). Possible: a short outage at that time. "Read the sources now" during the day tells them apart.
+- Gap: `pipeline/fetch.ts` drops the reason behind "fetch failed" (`error.cause`), so neither the dashboard nor the logs show it.
+- Until the job can read the feed, no real events on the live site: nobody would notice a cancellation.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
