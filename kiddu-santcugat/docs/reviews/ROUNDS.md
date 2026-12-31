@@ -308,7 +308,16 @@ Gate: 345 unit, 155 browser tests. No change to the site itself, no deploy. Firs
 **Round 15** (31 December, `deaa67f..357ac97`, report 34a8e8e): live website SAFE TO KEEP LIVE; the feed reading may keep running; the refresh of the places should not run on 6 January as it is.
 0 BLOCKER, 1 MAJOR, 6 MINOR. Not cleared. Triage by the builder: M1 (drawn again, then removed within one refresh: stays public as "checked today") reproduced, both ways. It has not
 happened to the live places: the five objects drawn again in December were still on the map on 31 December (checked in the 18 change files since the first one). m1, m2 and m4 confirmed in the
-code. Every finding waits for Assel's decision; nothing was fixed yet.
+code.
+
+**Fixes for round 15** (31 December, Assel: "Yes, fix it"): M1, m1, m2, m3, m5, all in `scripts/`, no deploy needed. m4 and m6 are in the website's code and wait for a deploy after the party.
+- M1: the days are applied one by one, in order; a new drawing counts only while it exists. m1: another checked-in copy is the new start. m2: a failed refresh is really tried again the next morning.
+- m3: a removed place is watched for `keep_decisions_days`; a playground drawn again within about 30 metres is the same one; the message names the park.
+- m5: `tests/unit/read-places.test.ts` runs the real script on several mornings with made-up files; `morning-read.sh` writes to the live store only with `--live` (the scheduled task was changed first).
+- Tests failed first for all five. The rehearsal on the real 33 days found a mistake of the first version of this fix that the tests did not see: Parc de Can Bernet, drawn again and corrected four
+  minutes later, went off. It has its own test now, and the real days end in the same 90 map objects as the live copy.
+- Also new: a file is read again when the connection breaks (it did, in a rehearsal), and a long catching-up (a new copy of the map) goes on the next morning instead of starting again.
+- NOT yet reviewed in a fresh session. If that has not passed by the evening of 5 January, the refresh of the places is switched off (Assel agreed).
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).

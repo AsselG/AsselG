@@ -15,7 +15,7 @@ process.env.KIDDU_PLACES_PATH = 'tests/fixtures/places.json';
 process.env.KIDDU_SOURCES_PATH = path.join(dir, 'sources.json');
 process.env.KIDDU_SITE_OVERRIDES = JSON.stringify({ publishing: { auto_publish: true }, pipeline: { request_delay_ms: 0 } });
 
-const { ChangeReader, adoptIds, applyChanges, answerWith, daysToRead, followed } = await import('../../scripts/osm-changes');
+const { ChangeReader, adoptIds, answerWith, applyDay, applyDays, called, daysToRead, followed, onMap, startFrom } = await import('../../scripts/osm-changes');
 const { runPipeline } = await import('../../pipeline/run');
 const { listItems } = await import('../../lib/gathering');
 const { store } = await import('../../lib/store');
@@ -24,8 +24,11 @@ const copy = (await import('../../data/osm-extract.json')).default as unknown as
 const way = (id: number, version: number, tags: Record<string, string>, cs = 9) => `<way id="${id}" version="${version}" timestamp="2026-12-30T10:00:00Z" uid="1" user="a &gt; &quot;b&quot;" changeset="${cs}">\n<nd ref="1"/>\n${Object.entries(tags).map(([k, v]) => `<tag k="${k}" v="${v}"/>`).join('\n')}\n</way>`;
 const rel = (id: number, version: number, tags: Record<string, string>, members: number[], cs = 9) => `<relation id="${id}" version="${version}" changeset="${cs}">\n${members.map((m) => `<member type="way" ref="${m}" role="outer"/>`).join('\n')}\n${Object.entries(tags).map(([k, v]) => `<tag k="${k}" v="${v}"/>`).join('\n')}\n</relation>`;
 const file = (body: string) => `<?xml version='1.0' encoding='UTF-8'?>\n<osmChange version="0.6">\n${body}\n</osmChange>\n`;
-const read = (ids: string[], xml: string, size = 1 << 16) => {
-  const r = new ChangeReader(new Set(ids)), raw = Buffer.from(xml, 'utf8').toString('latin1');
+type Copy = import('../../scripts/osm-changes').Copy;
+/** What a file says about these objects. */
+const read = (what: string[] | Copy, xml: string, size = 1 << 16) => {
+  const c = Array.isArray(what) ? { credit: '', area: '', date: '', elements: what.map((k) => ({ type: k.split('/')[0] as 'way', id: Number(k.split('/')[1]) })) } : what;
+  const r = new ChangeReader(c), raw = Buffer.from(xml, 'utf8').toString('latin1');
   for (let i = 0; i < raw.length; i += size) r.push(raw.slice(i, i + size));
   r.end();
   return r;
@@ -51,37 +54,115 @@ describe('the daily change files of OpenStreetMap', () => {
     expect(() => read(['way/1'], '')).toThrow(/cut off/);
   });
   const old = { credit: 'c', area: 'a', date: '2026-11-29', elements: [1, 2, 3].map((id) => ({ type: 'way' as const, id, tags: { leisure: 'park', name: `P${id}` } as Record<string, string>, center: { lat: 1, lon: 2 } })) };
-  const day = (body: string, c: Parameters<typeof followed>[0] = old) => read(followed(c), file(body));
-  it('change the copy: new tags, removed places, everything else stays, and the date is that of the last file', () => {
-    const next = applyChanges(old, [day(`<modify>${way(1, 3, { leisure: 'park', name: 'Nou', user: 'x', access: 'private' })}</modify>`), day(`<modify>${way(1, 2, { name: 'Older' })}</modify><delete>${way(2, 9, {})}</delete>`)], '2026-12-31');
+  /** One refresh: a file per day, the last one of `date`. What the site may show afterwards is onMap(). */
+  const apply = async (c: Copy, bodies: string[], date: string, watch = 180) => (await applyDays(c, bodies.map((_, i) => i), date, watch, async (n, now) => read(now, file(bodies[n])))).next;
+  it('change the copy: new tags, removed places, everything else stays, and the date is that of the last file', async () => {
+    const next = await apply(old, [`<modify>${way(1, 3, { leisure: 'park', name: 'Nou', user: 'x', access: 'private' })}${way(1, 2, { name: 'Older' })}</modify>`, `<delete>${way(2, 9, {})}</delete>`], '2026-12-31');
     expect(next.date).toBe('2026-12-31');
-    expect(next.elements).toEqual([{ type: 'way', id: 1, tags: { leisure: 'park', name: 'Nou', access: 'private' }, center: { lat: 1, lon: 2 } }, old.elements[2]]);
+    expect(onMap(next)).toEqual([{ type: 'way', id: 1, tags: { leisure: 'park', name: 'Nou', access: 'private' }, center: { lat: 1, lon: 2 } }, old.elements[2]]);
     expect(old.elements[0].tags.name, 'the old copy is left alone').toBe('P1');
   });
-  it('a park that was only drawn again stays the same place (December 2026: Plaça de la Vila, Parc de Can Bernet)', () => {
-    const next = applyChanges(old, [
-      day(`<create>${rel(50, 1, { place: 'square', name: 'Nom nou' }, [1, 80], 100)}</create><modify>${way(1, 4, {}, 100)}</modify>`), // a group around the old outline, which lost its tags
-      day(`<create>${rel(60, 1, { leisure: 'park', name: 'P2', wheelchair: 'yes' }, [81], 200)}</create><delete>${way(2, 7, {}, 200)}</delete>`), // removed, and made again in the same edit under the same name
-      day(`<create>${rel(70, 1, { leisure: 'park', name: 'P3' }, [82], 301)}</create><delete>${way(3, 7, {}, 300)}</delete>`), // the same name in somebody else's edit: another town's park
+  it('a park that was only drawn again stays the same place (December 2026: Plaça de la Vila, Parc de Can Bernet)', async () => {
+    const next = await apply(old, [
+      `<create>${rel(50, 1, { place: 'square', name: 'Nom nou' }, [1, 80], 100)}</create><modify>${way(1, 4, {}, 100)}</modify>`, // a group around the old outline, which lost its tags
+      `<create>${rel(60, 1, { leisure: 'park', name: 'P2', wheelchair: 'yes' }, [81], 200)}</create><delete>${way(2, 7, {}, 200)}</delete>`, // removed, and made again in the same edit under the same name
+      `<create>${rel(70, 1, { leisure: 'park', name: 'P3' }, [82], 301)}</create><delete>${way(3, 7, {}, 300)}</delete>`, // the same name in somebody else's edit: another town's park
     ], '2026-12-31');
-    expect(next.elements).toEqual([
+    expect(onMap(next)).toEqual([
       { ...old.elements[0], now: 'relation/50', tags: { name: 'Nom nou', place: 'square' } },
       { ...old.elements[1], now: 'relation/60', tags: { name: 'P2', leisure: 'park', wheelchair: 'yes' } },
     ]);
-    expect(followed(next)).toEqual(['relation/50', 'relation/60']);
-    const later = applyChanges(next, [day(`<delete>${rel(60, 2, {}, [])}</delete><modify>${rel(50, 2, { place: 'square', name: 'Un altre nom' }, [1])}</modify>`, next)], '2027-01-07');
-    expect(later.elements.map((e) => [e.id, e.tags!.name]), 'from then on the new drawing is followed').toEqual([[1, 'Un altre nom']]);
+    expect(followed(next)).toEqual(['relation/50', 'way/1', 'relation/60', 'way/2', 'way/3', 'relation/70']); // the last one for a day: an edit may end after midnight
+    const later = await apply(next, [`<delete>${rel(60, 2, {}, [])}</delete><modify>${rel(50, 2, { place: 'square', name: 'Un altre nom' }, [1])}</modify>`], '2027-01-07');
+    expect(onMap(later).map((e) => [e.id, e.tags!.name]), 'from then on the new drawing is followed').toEqual([[1, 'Un altre nom']]);
   });
-  it('a playground does not turn into the park around it, and a group around a place that did not change is ignored', () => {
+  it('a playground does not turn into the park around it, and a group around a place that did not change is ignored', async () => {
     const pg = { ...old, elements: [{ ...old.elements[0], tags: { leisure: 'playground' } }, old.elements[1]] };
-    const next = applyChanges(pg, [day(`<create>${rel(50, 1, { leisure: 'park', name: 'X' }, [1, 2])}</create><delete>${way(1, 4, {})}</delete>`, pg)], '2026-12-31');
-    expect(next.elements).toEqual([old.elements[1]]);
+    const next = await apply(pg, [`<create>${rel(50, 1, { leisure: 'park', name: 'X' }, [1, 2])}</create><delete>${way(1, 4, {})}</delete>`], '2026-12-31');
+    expect(onMap(next).map((e) => [e.id, e.now, e.tags])).toEqual([[2, undefined, old.elements[1].tags]]);
   });
   it('a new copy of the map keeps the places that were drawn again', () => {
     const kept: import('../../scripts/osm-changes').Copy = { ...old, elements: [{ ...old.elements[0], now: 'relation/50' }] };
     const built: typeof kept = { ...old, date: '2027-01-20', elements: [{ type: 'relation' as const, id: 50, tags: { leisure: 'park', name: 'P1' } }, { type: 'way' as const, id: 9, tags: { leisure: 'park' } }] };
     expect(adoptIds(built, kept).elements).toEqual([{ type: 'way', id: 1, now: 'relation/50', tags: { leisure: 'park', name: 'P1' } }, built.elements[1]]);
-    expect(adoptIds(built, null)).toEqual(built);
+    expect(adoptIds(built, null)).toEqual({ ...built, from: built.date });
+  });
+  it('a new drawing that is removed or closed again, on the same day or a later one, does not keep the place (round 15 M1)', async () => {
+    const again = `<create>${rel(50, 1, { leisure: 'park', name: 'P1' }, [1])}</create><delete>${way(1, 4, {})}</delete>`;
+    const gone = `<delete><relation id="50" version="2" changeset="9"/></delete>`, closed = `<modify>${rel(50, 2, { 'disused:leisure': 'park', name: 'P1' }, [1])}</modify>`;
+    for (const end of [gone, closed]) for (const days of [[again + end], [again, end], [again, '', '', end], ['', again, end, '']]) expect(onMap(await apply(old, days, '2027-01-06')).map((e) => e.id), days.join('|')).toEqual([2, 3]);
+    const third = await apply(old, [again, gone, `<create>${rel(51, 1, { leisure: 'park', name: 'P1' }, [1])}</create>`, ''], '2027-01-06');
+    expect(third.elements[0], 'drawn a third time').toMatchObject({ id: 1, now: 'relation/51' }); expect(third.elements[0].lost).toBeUndefined();
+    expect(onMap(await apply(third, [`<delete><relation id="51" version="2" changeset="9"/></delete><modify>${way(1, 6, { leisure: 'park', name: 'P1' })}</modify>`], '2027-01-13'))[0], 'the edit was taken back').toEqual({ ...old.elements[0], before: ['relation/50', 'relation/51'] });
+  });
+  it('a new drawing that was corrected a few minutes later is still the same place (Parc de Can Bernet, 13 December 2026)', async () => {
+    const next = await apply(old, [`<delete>${way(1, 26, {}, 816)}</delete><create>${rel(50, 1, { leisure: 'park', name: 'P1' }, [90], 816)}</create><modify>${rel(50, 2, { leisure: 'park', name: 'P1' }, [90], 914)}</modify>`], '2026-12-31');
+    expect(onMap(next)[0]).toMatchObject({ id: 1, now: 'relation/50' });
+  });
+  it('a new drawing that was there some days before the old one was removed counts, also when it was in an earlier refresh', async () => {
+    const group = `<create>${rel(50, 1, { leisure: 'park', name: 'Nou' }, [1])}</create>`, gone = `<delete>${way(1, 4, {})}</delete>`, away = '<delete><relation id="50" version="2" changeset="9"/></delete>';
+    expect(onMap(await apply(old, [group, '', gone], '2027-01-06'))[0]).toMatchObject({ id: 1, now: 'relation/50', tags: { name: 'Nou' } });
+    const week = await apply(old, [group, ''], '2027-01-06');
+    expect(onMap(week)[0], 'the old one is still there').toMatchObject({ id: 1, tags: { name: 'P1' } }); expect(onMap(week)[0].now).toBeUndefined();
+    expect(onMap(await apply(week, ['', gone], '2027-01-13'))[0]).toMatchObject({ id: 1, now: 'relation/50' });
+    expect(onMap(await apply(week, [away, gone], '2027-01-13')).map((e) => e.id), 'and only while it exists').toEqual([2, 3]);
+    const moved = await apply(old, [group + gone], '2027-01-06'), restored = `<modify>${way(1, 5, { leisure: 'park', name: 'P1' })}</modify>`;
+    expect(onMap(await apply(moved, [restored, away], '2027-01-13'))[0], 'the old one was restored first').toMatchObject({ id: 1, tags: { name: 'P1' } });
+    expect(onMap(await apply(moved, [restored, `<delete>${way(1, 6, {})}</delete>`, away], '2027-01-13')).map((e) => e.id)).toEqual([2, 3]);
+    // One edit around midnight is in two files. The same name in somebody else's edit is another town's park.
+    const twin = (edit: number) => `<create>${rel(50, 1, { leisure: 'park', name: 'P1' }, [90], edit)}</create>`;
+    expect(onMap(await apply(old, [twin(9), gone], '2027-01-06'))[0].now).toBe('relation/50');
+    expect(onMap(await apply(old, [gone, twin(9)], '2027-01-06'))[0].now).toBe('relation/50');
+    expect(onMap(await apply(old, [twin(8), gone], '2027-01-06')).map((e) => e.id)).toEqual([2, 3]);
+    expect(followed(await apply(old, [twin(8), '', ''], '2027-01-06')), 'which is soon forgotten').not.toContain('relation/50');
+  });
+  it('the days after a new drawing are read again with it, every day counts once, and side by side gives the same as one by one', async () => {
+    const bodies = ['', `<create>${rel(50, 1, { leisure: 'park', name: 'P1' }, [1])}</create><delete>${way(1, 4, {})}</delete>`, `<delete>${way(2, 5, {})}</delete>`, `<modify>${rel(50, 2, { leisure: 'park', name: 'Nou' }, [1])}</modify>`, ''], asked: number[] = [];
+    const { next, changed } = await applyDays(old, [0, 1, 2, 3, 4], '2027-01-06', 180, async (n, c) => { asked.push(n); await new Promise((r) => setTimeout(r, (5 - n) * 3)); return read(c, file(bodies[n])); });
+    expect(asked.sort()).toEqual([0, 1, 2, 2, 3, 3, 4, 4]); expect(changed).toBe(3); expect(next.date).toBe('2027-01-06');
+    let one: Copy = old; for (const [i, b] of bodies.entries()) one = applyDay(one, read(one, file(b)), `2027-01-0${i + 2}`, 180);
+    expect(next).toEqual(one);
+    expect(onMap(next).map((e) => e.tags!.name)).toEqual(['Nou', 'P3']);
+    expect(next.elements[1].lost!.on, 'the day of its own file').toBe('2027-01-04');
+  });
+  it('a lost place is watched for some months: restored it comes back, and then nobody looks for it any more (m3)', async () => {
+    const lost = await apply(old, [`<delete>${way(1, 4, {})}</delete>`], '2027-01-06', 30);
+    expect(onMap(await apply(lost, [`<modify>${way(1, 5, { leisure: 'park', name: 'P1' })}</modify>`], '2027-01-20', 30))).toEqual(old.elements);
+    expect((await apply(lost, [''], '2027-02-05', 30)).elements).toHaveLength(3);
+    expect((await apply(lost, [''], '2027-02-06', 30)).elements).toHaveLength(2);
+  });
+  describe('a playground without a name', () => {
+    const pg = (id: number, lat = 41.47, lon = 2.08) => ({ type: 'way' as const, id, tags: { leisure: 'playground' } as Record<string, string>, center: { lat, lon }, bounds: { minlat: lat - 0.0001, maxlat: lat + 0.0001, minlon: lon - 0.0001, maxlon: lon + 0.0001 } });
+    const c: Copy = { credit: 'c', area: 'a', date: '2026-11-29', elements: [pg(1), pg(2, 41.4702), { ...pg(3), tags: { leisure: 'park', name: 'Gran' }, bounds: { minlat: 41, maxlat: 42, minlon: 2, maxlon: 3 } }, { ...pg(4), tags: { place: 'square', name: 'Petita' } }] };
+    const node = (id: number, lat: number, lon: number) => `<node id="${id}" version="1" timestamp="2026-12-30T10:00:00Z" uid="1" user="x" changeset="9" lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}"/>`;
+    const drawn = (id: number, lat: number, lon = 2.08, tags: Record<string, string> = { leisure: 'playground' }) => `<create>${node(id * 10, lat, lon)}${node(id * 10 + 1, lat + 0.00005, lon)}<way id="${id}" version="1" changeset="9"><nd ref="${id * 10}"/><nd ref="${id * 10 + 1}"/>${Object.entries(tags).map(([k, v]) => `<tag k="${k}" v="${v}"/>`).join('')}</way></create>`;
+    const gone = `<delete>${way(1, 4, {})}</delete>`;
+    it('is found again on the same spot, also days later, and in small pieces', async () => {
+      expect(onMap(await apply(c, [gone + drawn(70, 41.47)], '2027-01-06'))[0]).toMatchObject({ id: 1, now: 'way/70' });
+      expect(onMap(await apply(c, [gone, '', drawn(70, 41.47)], '2027-01-06'))[0]).toMatchObject({ id: 1, now: 'way/70' });
+      for (const size of [1, 40, 333]) expect(read(c, file(gone + drawn(70, 41.47)), size).drawn.get('way/70')!.at![0]).toBeCloseTo(41.470025, 6);
+    });
+    it('but not elsewhere, not as something else, and not as the playground next door', async () => {
+      for (const other of [drawn(70, 41.48), drawn(70, 41.47, 2.09), drawn(70, -41.47), drawn(70, 41.47, 2.08, { leisure: 'park', name: 'X' })]) expect(onMap(await apply(c, [gone + other], '2027-01-06')).map((e) => e.id)).toEqual([2, 3, 4]);
+      const next = await apply(c, [`${gone}<modify>${node(20, 41.4701, 2.08)}<way id="2" version="3" changeset="9"><nd ref="20"/><tag k="leisure" v="playground"/></way></modify>`], '2027-01-06');
+      expect(onMap(next).map((e) => [e.id, e.now])).toEqual([[2, undefined], [3, undefined], [4, undefined]]);
+      const both = await apply(c, [`${gone}<delete>${way(2, 4, {})}</delete>${drawn(70, 41.4701)}`], '2027-01-06');
+      expect(onMap(both).filter((e) => e.now), 'one new playground is one place, not two').toHaveLength(1);
+    });
+    it('is called by the smallest park or square around it', () => {
+      expect(called(c.elements[0], c)).toBe('the playground in Petita');
+      expect(called(pg(9, 41.6), c)).toBe('the playground in Gran');
+      expect(called(pg(9, 45), c)).toBe('a playground without a name');
+      expect(called({ ...pg(9), tags: { name: 'Tirolina' } }, c)).toBe('Tirolina');
+    });
+  });
+  it('the copy in the store goes on until another one is checked in; that one keeps the lost places in mind (m1)', () => {
+    const kept: Copy = { ...old, date: '2027-01-06', elements: [old.elements[0], { ...old.elements[1], lost: { on: '2027-01-02', edits: ['9'] } }] };
+    expect(startFrom(old, kept), 'written before the copies remembered it').toEqual({ ...kept, from: '2026-11-29' });
+    expect(startFrom(old, { ...kept, from: '2026-11-29' })).toEqual({ ...kept, from: '2026-11-29' });
+    const built = { ...old, date: '2026-12-28', elements: [old.elements[0], { ...old.elements[2], id: 9 }] }, now = startFrom(built, { ...kept, from: '2026-11-29' });
+    expect([now.date, now.from, now.elements.map((e) => [e.id, !!e.lost])]).toEqual(['2026-12-28', '2026-12-28', [[1, false], [9, false], [2, true]]]);
+    expect(startFrom(old, null)).toEqual({ ...old, from: old.date });
   });
   it('are read from the day of the copy on, without a gap, and never from a service that stands still', () => {
     const state = 'sequenceNumber=5223\ntimestamp=2026-12-31T00\\:00\\:00Z\n';
@@ -130,9 +211,9 @@ describe('the places on the site', () => {
     await here('2026-12-31T16:00');
     const before = (await listItems()).map((i) => i.title.ca);
     expect(before).toContain('Tirolina del Parc Central');
-    await here('2027-01-06T06:52', applyChanges(copy, [read(followed(copy), file('<delete><way id="1290521842" version="99" changeset="1"/></delete>'))], '2027-01-06')); // too early for the site's own rule
+    await here('2027-01-06T06:52', applyDay(copy, read(copy, file('<delete><way id="1290521842" version="99" changeset="1"/></delete>')), '2027-01-06', 180)); // too early for the site's own rule
     expect((await listItems()).map((i) => i.title.ca), 'not due yet').toHaveLength(before.length);
-    await here('2027-01-07T06:52', applyChanges(copy, [read(followed(copy), file('<delete><way id="1290521842" version="99" changeset="1"/></delete>'))], '2027-01-07'));
+    await here('2027-01-07T06:52', applyDay(copy, read(copy, file('<delete><way id="1290521842" version="99" changeset="1"/></delete>')), '2027-01-07', 180));
     expect((await listItems()).map((i) => i.title.ca).sort()).toEqual(before.filter((x) => x !== 'Tirolina del Parc Central').sort());
   });
   it('only questions to the map service are answered from the copy', async () => {
