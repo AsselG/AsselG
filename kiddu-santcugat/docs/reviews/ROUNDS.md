@@ -300,6 +300,11 @@ the copy is refreshed or the site reaches OpenStreetMap itself.
 Plaça dels Rabassaires 41.48362, 2.06614 (its entry for number 2 of the square) and Mercat de Mira-sol 41.46959, 2.06241 (Plaça d'Ausiàs March, 1). Rehearsed on a copy with a
 full comparison against the feed of that day: both stay published. Public: 59 events and 19 places. Only the empty second entry of "El nostre refugi galàctic" waits.
 
+31 December, later: Assel asked to fix the refresh of the 19 places. Overpass refuses the site's servers (HTTP 406, then a timeout, every morning) and resets connections from the
+Claude environment; so does Geofabrik. Now `scripts/read-places.mts` (part of the morning script, every 6 days) applies OpenStreetMap's daily change files from its open data on Amazon.
+The first version would have taken off three real places that were only drawn again in December (Plaça de la Vila, Parc de Can Bernet, Parc de l'Arborètum); the final one follows them.
+Gate: 345 unit, 155 browser tests. No change to the site itself, no deploy. First live reading: 33 days of changes, 19 places public, all checked 31 December. NOT yet reviewed in a fresh session.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
