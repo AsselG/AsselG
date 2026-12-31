@@ -317,7 +317,11 @@ code.
 - Tests failed first for all five. The rehearsal on the real 33 days found a mistake of the first version of this fix that the tests did not see: Parc de Can Bernet, drawn again and corrected four
   minutes later, went off. It has its own test now, and the real days end in the same 90 map objects as the live copy.
 - Also new: a file is read again when the connection breaks (it did, in a rehearsal), and a long catching-up (a new copy of the map) goes on the next morning instead of starting again.
-- NOT yet reviewed in a fresh session. If that has not passed by the evening of 5 January, the refresh of the places is switched off (Assel agreed).
+- If a fresh review has not passed by the evening of 5 January, the refresh of the places is switched off (Assel agreed on 31 December).
+
+**Round 16** (31 December, `357ac97..b16ed18`, report b38d651): live website SAFE TO KEEP LIVE; the morning script may keep running, including the refresh on 6 January. The five fixes do what they claim.
+0 BLOCKER, 1 MAJOR (older than the range), 4 MINOR. Triage by the builder: M1 (a removed place stays public when the same name appears elsewhere in the same edit; the distance is never compared)
+reproduced. The reviewer advises against switching the refresh off: then every removed place would stay public. Every finding waits for Assel's decision; nothing was fixed yet.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
