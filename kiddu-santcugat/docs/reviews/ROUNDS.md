@@ -305,6 +305,11 @@ Claude environment; so does Geofabrik. Now `scripts/read-places.mts` (part of th
 The first version would have taken off three real places that were only drawn again in December (Plaça de la Vila, Parc de Can Bernet, Parc de l'Arborètum); the final one follows them.
 Gate: 345 unit, 155 browser tests. No change to the site itself, no deploy. First live reading: 33 days of changes, 19 places public, all checked 31 December. NOT yet reviewed in a fresh session.
 
+**Round 15** (31 December, `deaa67f..357ac97`, report 34a8e8e): live website SAFE TO KEEP LIVE; the feed reading may keep running; the refresh of the places should not run on 6 January as it is.
+0 BLOCKER, 1 MAJOR, 6 MINOR. Not cleared. Triage by the builder: M1 (drawn again, then removed within one refresh: stays public as "checked today") reproduced, both ways. It has not
+happened to the live places: the five objects drawn again in December were still on the map on 31 December (checked in the 18 change files since the first one). m1, m2 and m4 confirmed in the
+code. Every finding waits for Assel's decision; nothing was fixed yet.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
