@@ -296,6 +296,10 @@ From now on the version that is live is in `docs/LIVE_COMMIT`.
 a copy of the store, 19 published: 57 events and 19 places are public. From 30 December they say "may be out of date", and they disappear after 27 February unless
 the copy is refreshed or the site reaches OpenStreetMap itself.
 
+31 December: Assel asked to find the two Royal Page locations and publish them. Points from the town hall's own directory (grid coordinates, checked against four known places):
+Plaça dels Rabassaires 41.48362, 2.06614 (its entry for number 2 of the square) and Mercat de Mira-sol 41.46959, 2.06241 (Plaça d'Ausiàs March, 1). Rehearsed on a copy with a
+full comparison against the feed of that day: both stay published. Public: 59 events and 19 places. Only the empty second entry of "El nostre refugi galàctic" waits.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
