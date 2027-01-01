@@ -1,0 +1,59 @@
+// Round 18, D2: the daily run and the editor's forms on two built versions, with the same made-up feed: every draft, public item, page and answer must be the same.
+// The feed changes times, places and texts, cancels, drops, repeats, moves to another address, fails; the editor saves, publishes, rejects, takes off, with good and bad values.
+// Local only. node docs/reviews/probes/round18-editor.mjs <old app, built> <new app, built> <empty folder> [seed] [days]
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+const [, , OLD, NEW, DIR, SEED = '1', DAYS = '25'] = process.argv.map((x, i) => (i > 1 && i < 5 ? path.resolve(x) : x)), KEY = 'local-probe-key', port0 = 3700 + Number(SEED) * 2;
+for (const k of ['KIDDU_BLOBS_SITE_ID', 'KIDDU_BLOBS_TOKEN']) delete process.env[k];
+fs.mkdirSync(DIR, { recursive: true });
+let seed = Number(SEED) * 104729 + 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, pick = (l) => l[Math.floor(rnd() * l.length)];
+let list = [], down = false; const bump = (d, n) => new Date(Date.parse(`${d}T00:00Z`) + n * 864e5).toISOString().slice(0, 10), dmy = (d) => d.split('-').reverse().join('/');
+const rss = () => `<rss><channel>${list.map((e) => `<item><title><![CDATA[${e.title}]]></title><guid>${e.id}</guid><tipus>${e.tipus}</tipus><link>https://example.org/${e.id}</link><description><![CDATA[${e.desc}]]></description><datainici>${dmy(e.day)}</datainici><datafi>${e.to ? dmy(e.to) : ''}</datafi><hora>${e.hora}</hora><lloc><![CDATA[${e.lloc}]]></lloc><x>${e.x}</x><y>${e.x ? '41,469' : ''}</y></item>`).join('')}</channel></rss>`;
+const feed = http.createServer((q, r) => { if (q.url === '/robots.txt') return r.end(''); if (down) { r.statusCode = 503; return r.end(); } r.setHeader('content-type', 'text/xml'); r.end(rss()); }); await new Promise((ok) => feed.listen(0, ok));
+const srcs = (addr, on) => fs.writeFileSync(`${DIR}/s.json`, JSON.stringify({ areas: { 'sant-cugat': [{ id: 'a', name: 'Town hall', type: 'rss', url: `http://localhost:${feed.address().port}/${addr}`, enabled: on, types_with: ['Infantils'], titles_with: ['infantil'] }] } })); srcs('a', true);
+const sides = [{ cwd: OLD, store: `${DIR}/old` }, { cwd: NEW, store: `${DIR}/new` }], auto = rnd() < 0.5;
+const problems = [], count = {}; let n = 0, day = '2026-12-28', hour = '04:23';
+const clean = (t) => t.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<link[^>]*>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\b(20\d{10})-[0-9a-f]{6}\b/g, '$1').replace(/localhost:37\d\d/g, 'H').replace(/\/_next\/[^"' )]+/g, 'N').replace(/"(ms|took|durationMs)":\d+/g, '"$1":0');
+const call = async (s, method, url, form) => { const body = form && new FormData(); for (const [k, v] of form ?? []) body.append(k, v); const r = await fetch(`http://localhost:${s.port}${url}`, { method, body, redirect: 'manual', headers: { cookie: `kiddu_now=${day}T${hour}; kiddu_weather=dry; kiddu_admin=${s.admin ?? ''}`, 'user-agent': 'WhatsApp/2.23' } }); const a = /kiddu_admin=([^;]+)/.exec(r.headers.get('set-cookie') ?? ''); if (a) s.admin = a[1]; return { status: r.status, loc: r.headers.get('location') ?? '', raw: await r.text() }; };
+const same = (t) => t.replace(/%3A37\d\d/g, 'H');
+const diff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `${a.slice(Math.max(0, i - 100), i + 160)} <> ${b.slice(Math.max(0, i - 100), i + 160)}`; };
+const docs = (s, pre) => Object.fromEntries(fs.readdirSync(s.store).filter((f) => f.endsWith('.json')).map((f) => [decodeURIComponent(f.slice(0, -5)), f]).filter(([k]) => k.startsWith(pre)).sort().map(([k, f]) => [k, JSON.parse(fs.readFileSync(`${s.store}/${f}`, 'utf8'))]));
+async function both(label, method, url, form) { count[label] = (count[label] ?? 0) + 1; const [a, b] = await Promise.all(sides.map((s) => call(s, method, url, form))), x = same(clean(`${a.status} ${a.loc} ${a.raw}`)), y = same(clean(`${b.status} ${b.loc} ${b.raw}`)); const tag = a.loc.match(/error=\w+/)?.[0]; if (tag) count[tag] = (count[tag] ?? 0) + 1;
+  if (a.status >= 500) problems.push(`${day} ${label}: ${a.status}`); if (x !== y) problems.push(`${day} ${label}: ${diff(x, y)}`);
+  if (method === 'POST') { const [p, q] = sides.map((s) => Object.entries(docs(s, '')).filter(([k]) => !k.startsWith('run:')).map((e) => clean(JSON.stringify(e))).join('\n')); if (p !== q) problems.push(`${day} ${label} STORE: ${diff(p, q)}`); } return a; }
+const begin = async (s, port) => { fs.mkdirSync(s.store, { recursive: true }); s.port = port; s.srv = spawn('node', [path.join(s.cwd, 'node_modules/next/dist/bin/next'), 'start', '-p', String(s.port)], { cwd: s.cwd, detached: true, stdio: 'ignore', env: { ...process.env, KIDDU_STORE_DIR: s.store, KIDDU_TEST_HOOKS: '1', KIDDU_ADMIN_KEY: KEY, KIDDU_SOURCES_PATH: `${DIR}/s.json`, KIDDU_SITE_OVERRIDES: JSON.stringify({ publishing: { auto_publish: auto }, catalogue: { include_demo_data: false }, pipeline: { request_delay_ms: 0 } }) } }); for (let k = 0; k < 100; k++) { try { if ((await fetch(`http://localhost:${s.port}/api/health`)).status) break; } catch { await new Promise((r) => setTimeout(r, 150)); } } };
+try {
+  await Promise.all(sides.map((s, i) => begin(s, port0 + i)));
+  await both('login', 'POST', '/api/admin/login', [['lang', 'en'], ['key', KEY]]);
+  const mk = (i) => ({ id: `${i}`, title: `Acte infantil ${i}`, tipus: pick(['Infantils', 'Conferències']), desc: pick(['', 'De 3 a 6 anys. Preu: 4 €', 'Gratuït']), day: bump('2027-01-05', i * 2), to: i % 4 === 0 ? bump('2027-01-05', i * 2 + 3) : '', hora: '11:00', lloc: pick(['Plaça Barcelona', 'Teatre Nou', '']), x: pick(['2,0823', '2,0823', '']) });
+  list = Array.from({ length: 12 }, (_, i) => mk(i)); let addr = 'a', on = true;
+  for (n = 0; n < Number(DAYS); n++) {
+    if (n) { day = bump(day, 1); for (const e of [...list]) { const x = rnd(); if (x > 0.3) continue; if (x < 0.05) e.hora = pick(['11:00', '17:00', '']); else if (x < 0.08) e.day = bump(e.day, 1); else if (x < 0.13) e.desc = pick(['Avís: canvi d’hora', '', 'Nou text', 'Cancel·lat per pluja']); else if (x < 0.17) e.title = pick([`CANCEL·LAT ${e.title}`, e.title.replace('CANCEL·LAT ', ''), 'Acte de vins']); else if (x < 0.2) e.lloc = pick(['Plaça Barcelona', 'Teatre Nou', 'Biblioteca']); else if (x < 0.23) list.splice(list.indexOf(e), 1); else if (x < 0.26 && list.length < 22) list.push({ ...e, id: `s${n}${e.id}`, title: pick([e.title, `CANCEL·LAT ${e.title}`, `${e.title}. Cancel·lat`]), hora: pick([e.hora, '', '12:00']) }); else if (x < 0.27) list.push(mk(Number(list.length + 30))); } }
+    down = rnd() < 0.1; if (rnd() < 0.1) addr = addr === 'a' ? 'b' : 'a'; on = rnd() > 0.06; srcs(addr, on); hour = '04:23';
+    await both('daily run', 'POST', '/api/gather?type=rss', []); hour = '09:00';
+    for (let k = 0; k < 7; k++) {
+      const ids = Object.keys(docs(sides[0], 'draft:')); if (!ids.length) break; const id = pick(ids).slice(6), d = docs(sides[0], `draft:${id}`)[`draft:${id}`], i = d.item, page = await both('review page', 'GET', `/en/admin/queue/${id}`);
+      const t = (o) => Object.values(o ?? {})[0] ?? '', f = new Map(Object.entries({ lang: 'en', id, seen: /name="seen" value="(\w+)"/.exec(page.raw)?.[1] ?? '', seenAs: 'x', title: t(i.title), summary: t(i.description), start: i.start ?? '', end: i.end ?? '', ageMin: i.ageMin ?? '', ageMax: i.ageMax ?? '', price: i.price ?? '', indoor: i.indoor ? 'yes' : 'no', knownPlace: /<option value="([^"]+)" selected/.exec(page.raw.split('id="knownPlace"')[1] ?? '')?.[1] ?? '', placeName: i.placeName ?? '', address: i.address ?? '', town: i.town ?? '', lat: i.lat ?? '', lng: i.lng ?? '', bookingUrl: i.bookingUrl ?? '' }).map(([a, b]) => [a, String(b)]));
+      const places = [...page.raw.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]).filter((v) => !['yes', 'no'].includes(v));
+      for (const m of page.raw.matchAll(/name="(use-\w+)"/g)) if (rnd() < 0.9) f.set(m[1], pick(['0', 'mine', 'mine', '1']));
+      for (let z = pick([0, 0, 1, 1, 2]); z--;) { const [a, b] = pick([['title', 'Nou títol'], ['title', ''], ['title', 'x'.repeat(130)], ['start', bump(day, 9) + 'T12:00'], ['start', 'x'], ['end', bump(day, 9) + 'T13:00'], ['end', '2026-01-01T10:00'], ['price', '3.5'], ['price', '-1'], ['ageMin', '4'], ['ageMax', '200'], ['placeName', 'Sala Nova'], ['address', 'Carrer Nou 3'], ['lat', '41.47'], ['lng', '2.09'], ['lat', '10'], ['knownPlace', pick(places.length ? places : [''])], ['knownPlace', ''], ['bookingUrl', 'https://example.org/b'], ['bookingUrl', 'javascript:1'], ['summary', 'Resum'], ['seen', 'old']]); f.set(a, b); }
+      for (const c of ['placeOk', 'endOk', 'confirm']) if (rnd() < 0.4) f.set(c, 'yes'); const action = pick(['publish', 'publish', 'publish', 'save', 'reject']); f.set('action', action); if (action === 'reject' && rnd() < 0.7) f.set('reason', 'no és per a famílies');
+      const out = await both(`form ${action}`, 'POST', '/api/admin/draft', [...f, ['themes', 'fun']]); if (/error/.test(out.loc)) await both('review page after an error', 'GET', new URL(out.loc).pathname + new URL(out.loc).search);
+      if (rnd() < 0.15) await both('take off', 'POST', '/api/admin/item', [['lang', 'en'], ['action', 'unpublish'], ['id', `s-${id}`]]); if (rnd() < 0.3) await both('public page', 'GET', `/ca/item/s-${id}`);
+    }
+    for (const u of ['/en/admin/queue', '/en/admin', '/en/admin/items', '/ca', '/ca/hola'].filter(() => rnd() < 0.3)) await both(`page ${u}`, 'GET', u);
+  }
+  if (process.env.UPGRADE) { // what the old version stored, read by the new one on the next morning with the same feed, and the other way round
+    down = false; srcs('a', true); addr = 'a'; day = bump(day, 1); hour = '04:23'; await call(sides[0], 'POST', '/api/gather?type=rss', []); day = bump(day, 1); const old = sides[0].store;
+    for (const [what, from, cwds] of [['the deploy', old, [OLD, NEW]], ['going back', `${DIR}/the deploy1`, [NEW, OLD]]]) {
+      const two = cwds.map((cwd, i) => ({ cwd, store: `${DIR}/${what}${i}` })); two.forEach((t) => fs.cpSync(from, t.store, { recursive: true }));
+      const was = Object.keys(docs(two[0], 'catalogue').catalogue ?? Object.values(docs(two[0], 'catalogue'))[0]?.items ?? {}).length; await Promise.all(two.map((t, i) => begin(t, port0 + 200 + i))); sides.push(...two);
+      await Promise.all(two.map((t) => call(t, 'POST', '/api/admin/login', [['lang', 'en'], ['key', KEY]]))); await Promise.all(two.map((t) => call(t, 'POST', '/api/gather?type=rss', []))); two.forEach((t) => process.kill(-t.srv.pid)); await new Promise((r) => setTimeout(r, 400));
+      const view = (t) => Object.values(docs(t, 'draft:')).map((d) => `${d.id} ${d.status} ${d.item.start} ${d.item.placeName} ${JSON.stringify(d.issues)}`), items = (t) => JSON.stringify(docs(t, 'catalogue')), [x, y] = two.map(view);
+      console.log(`${what}: drafts ${x.length}, public ${x.filter((l) => l.includes(' published ')).length}; public items the same: ${items(two[0]) === items(two[1])}; drafts that differ: ${JSON.stringify(x.flatMap((l, i) => (l === y[i] ? [] : [[l, y[i]]])).slice(0, 4))}`); day = bump(day, 1);
+    } sides.splice(2); }
+} catch (e) { problems.push(`STOPPED ${e.stack}`); } finally { for (const s of sides) { try { process.kill(-s.srv.pid); } catch { /* gone */ } } feed.close(); }
+const ds = Object.values(docs(sides[1], 'draft:')); console.log(JSON.stringify({ seed: SEED, auto, days: n, drafts: ds.length, status: ds.reduce((o, d) => ({ ...o, [d.status]: (o[d.status] ?? 0) + 1 }), {}), calls: Object.values(count).reduce((a, b) => a + b, 0), count: process.env.VERBOSE && count, differences: problems.length })); for (const p of problems.slice(0, Number(process.env.SHOW ?? 3))) console.log('-', p);
+process.exit(problems.length ? 1 : 0);
