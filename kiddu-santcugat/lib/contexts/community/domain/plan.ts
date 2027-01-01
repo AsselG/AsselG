@@ -1,4 +1,4 @@
-import { dateOf, daysBetween } from '../../../time';
+import { dateOf, daysBetween, isClock } from '../../../time';
 import { isMember, type Group } from './class-group';
 import type { Profile } from './family';
 
@@ -27,7 +27,6 @@ export function goingCount(plan: Plan): number {
   return plan.rsvps.filter((r) => r.status === 'going').length;
 }
 
-export const isClock = (time: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 export function validStart(date: unknown, time: unknown, now: string): string | null {
   if (typeof date !== 'string' || typeof time !== 'string') return null;
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || !isClock(time)) return null;

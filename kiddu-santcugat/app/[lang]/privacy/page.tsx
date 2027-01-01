@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isLang, t } from '@/lib/i18n';
 import { siteConfig } from '@/lib/config';
+import { partyDaysKept } from '@/lib/party';
 import { COOKIE_DAYS } from '@/lib/http';
 import { PRIVACY } from '@/lib/privacy-text';
 
@@ -14,7 +15,7 @@ export default async function Privacy({ params }: { params: Promise<{ lang: stri
   const { lang } = await params;
   if (!isLang(lang)) notFound();
   const site = siteConfig();
-  const d = PRIVACY[lang]({ party: site.parties?.delete_days_after_party ?? 14, plan: site.plans.delete_days_after_plan, cookie: COOKIE_DAYS });
+  const d = PRIVACY[lang]({ party: partyDaysKept(), plan: site.plans.delete_days_after_plan, cookie: COOKIE_DAYS });
   const contact = site.privacy?.contact;
   return (
     <div className="stack create" data-testid="privacy-page">

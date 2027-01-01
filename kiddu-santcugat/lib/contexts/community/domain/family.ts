@@ -36,6 +36,8 @@ export function matchesAge(m: { kidAges: number[] }, age: number): boolean {
 /** A request can only go to a family you share a class with, so strangers cannot be spammed. */
 export const mayRequest = (from: Profile, to: Profile) =>
   from.id !== to.id && !from.friendIds.includes(to.id) && from.groupIds.some((g) => to.groupIds.includes(g));
+/** `from` sent a request that `me` has not answered yet. */
+export const hasAsked = (me: Profile, from: Profile) => me.requestIds.includes(from.id);
 /** A new friendship would take one of the two over the limit. */
 export const friendsFull = (a: Profile, b: Profile, max: number) =>
   (!a.friendIds.includes(b.id) && a.friendIds.length >= max) || (!b.friendIds.includes(a.id) && b.friendIds.length >= max);

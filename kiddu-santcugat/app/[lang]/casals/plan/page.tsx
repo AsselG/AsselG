@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { Check, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { isLang, pick, t, tn } from '@/lib/i18n';
-import { casalWeeks, loadCasals } from '@/lib/casals';
+import { casalWeeks, loadCasals, publishedCasals, registration } from '@/lib/casals';
 import { fullDate, weekLabel } from '@/lib/format';
-import { daysBetween, dateOf } from '@/lib/time';
+import { dateOf } from '@/lib/time';
 import { now as clock } from '@/lib/server-context';
 import { profileById } from '@/lib/social';
 import { currentProfile } from '@/lib/session';
@@ -20,16 +20,15 @@ export default async function CasalPlan({ params }: { params: Promise<{ lang: st
   const me = await currentProfile();
   if (!me) redirect(`/${lang}/me?need=profile`);
   const today = dateOf(await clock());
-  const casals = loadCasals().casals.filter((c) => c.status === 'published');
+  const casals = publishedCasals(loadCasals().casals);
   const byId = new Map(casals.map((c) => [c.id, c]));
   const weeks = casalWeeks(casals);
   const friends = (await Promise.all(me.friendIds.map(profileById))).filter((p): p is Profile => !!p && p.shareCasals);
 
   const note = (c: Casal) => {
-    const opens = daysBetween(today, c.registrationOpens);
-    if (opens > 0) return tn(lang, 'regNoteFuture', opens, { date: fullDate(c.registrationOpens, lang) });
-    if (daysBetween(today, c.registrationDeadline) >= 0) return t(lang, 'regNoteOpen', { date: fullDate(c.registrationDeadline, lang) });
-    return t(lang, 'regNoteClosed', { date: fullDate(c.registrationDeadline, lang) });
+    const r = registration(c, today);
+    if (r.state === 'future') return tn(lang, 'regNoteFuture', r.inDays, { date: fullDate(c.registrationOpens, lang) });
+    return t(lang, r.state === 'open' ? 'regNoteOpen' : 'regNoteClosed', { date: fullDate(c.registrationDeadline, lang) });
   };
   const hidden = (action: string, c?: { casalId: string; turn: string }) => (
     <>

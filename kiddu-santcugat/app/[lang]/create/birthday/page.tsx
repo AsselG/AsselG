@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isLang, t, type Key } from '@/lib/i18n';
-import { siteConfig } from '@/lib/config';
+import { partyDaysKept } from '@/lib/party';
 import BirthdayBuilder from '@/components/BirthdayBuilder';
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
@@ -22,7 +22,7 @@ export default async function NewBirthday({ params, searchParams }: { params: Pr
       <div className="page-head"><a className="back" href={`/${lang}/create`}>← {t(lang, 'evCreate')}</a><h1>{t(lang, 'evBirthday')}</h1><p>{t(lang, 'bdIntro')}</p></div>
       {err && ERR[err] && <p className="alert danger" role="alert">{t(lang, ERR[err])}</p>}
       <BirthdayBuilder lang={lang} L={L} />
-      <p className="note">{t(lang, 'bdPrivacy', { days: siteConfig().parties?.delete_days_after_party ?? 14 })}</p>
+      <p className="note">{t(lang, 'bdPrivacy', { days: partyDaysKept() })}</p>
     </div>
   );
 }

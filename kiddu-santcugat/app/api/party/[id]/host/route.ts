@@ -5,7 +5,7 @@ import { addGuests, answerQuestion, deleteParty, deleteQuestion, deleteUpdate, g
 import { readImage } from '@/lib/party-image';
 import { readChildren, readDetails } from '@/lib/party-form';
 import { canManage } from '@/lib/party-host';
-import { cleanText } from '@/lib/social-logic';
+import { cleanParagraphs, cleanText } from '@/lib/contexts/shared/input';
 
 /** Everything the host does after creating the party. The host (key cookie) or an editor only. */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return see(req, `${page}#answers`);
   }
   if (action === 'postUpdate') {
-    const text = f.get('text').replace(/\r/g, '').trim().slice(0, 500);
+    const text = cleanParagraphs(f.get('text'), 500);
     if (text) await postUpdate(p, text, now);
     return see(req, `${page}#updates`);
   }

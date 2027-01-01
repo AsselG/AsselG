@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { CalendarDays, Lock, MapPin, Share2, Users, XCircle } from 'lucide-react';
 import { isLang, t, tn } from '@/lib/i18n';
 import { loadCatalogue } from '@/lib/catalogue';
+import { publishedItem } from '@/lib/filters';
 import { dayLabel, whenLabel } from '@/lib/format';
 import { dateOf } from '@/lib/time';
 import { now as clock, } from '@/lib/server-context';
@@ -36,7 +37,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     );
   }
   const member = me;
-  const item = plan.itemId ? (await loadCatalogue()).items.find((i) => i.id === plan.itemId && i.status === 'published') : undefined;
+  const item = plan.itemId ? publishedItem((await loadCatalogue()).items, plan.itemId) : undefined;
   const gone = !!plan.itemId && !item && !plan.cancelled && dateOf(plan.start) >= dateOf(await clock());
   const url = `${await origin()}/${lang}/p/${plan.id}`;
   const when = `${dayLabel(dateOf(plan.start), lang)}, ${plan.start.slice(11)}`;

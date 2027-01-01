@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { isLang, DICTS } from '@/lib/i18n';
 import { loadCatalogue } from '@/lib/catalogue';
 import { areaConfig, siteConfig } from '@/lib/config';
-import { parseFilters, visibleItems } from '@/lib/filters';
+import { parseFilters, publishedItem, visibleItems } from '@/lib/filters';
 import { filterContext, rainProbabilityToday } from '@/lib/server-context';
 import { toCard } from '@/lib/view';
 import { plansForProfile } from '@/lib/social';
@@ -17,7 +17,7 @@ import Intro from '@/components/Intro';
 import { INTRO } from '@/lib/intro-text';
 import { origin } from '@/lib/session';
 import { myPartyIds } from '@/lib/party-host';
-import { getParty } from '@/lib/party';
+import { getParty, partyDaysKept } from '@/lib/party';
 import { counts, partyTitle } from '@/lib/party-logic';
 
 export const dynamic = 'force-dynamic';
@@ -51,7 +51,7 @@ export default async function Home({
   // Private plans this family may see. Only plans at a catalogue place get a map pin; homes never do.
   const me = await currentProfile();
   const mine = me ? (await plansForProfile(me, ctx.now)).map(({ plan, role }) => {
-    const item = plan.itemId ? catalogue.items.find((i) => i.id === plan.itemId && i.status === 'published') : undefined;
+    const item = publishedItem(catalogue.items, plan.itemId);
     const name = plan.organiserName;
     return {
       id: plan.id, title: plan.title, lat: item?.lat ?? null, lng: item?.lng ?? null,
@@ -76,7 +76,7 @@ export default async function Home({
 
   return (
     <>
-    {intro && <Intro lang={lang} days={site.parties?.delete_days_after_party ?? 14} />}
+    {intro && <Intro lang={lang} days={partyDaysKept()} />}
     <HomeClient
       intro={intro}
       events={events}

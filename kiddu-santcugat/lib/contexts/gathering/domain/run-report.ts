@@ -23,6 +23,16 @@ export function newRun(area: string, startedAt: string, suffix: string): RunRepo
 
 export const newestFirst = (runs: RunReport[]) => runs.sort((a, b) => b.startedAt.localeCompare(a.startedAt) || b.runId.localeCompare(a.runId));
 
+/** How each source did the last time it was read. `runs`: newest first. */
+export function latestBySource(runs: RunReport[]): (SourceResult & { at: string })[] {
+  const latest = new Map<string, SourceResult & { at: string }>();
+  for (const r of runs) for (const s of r.sources) if (!latest.has(s.id)) latest.set(s.id, { ...s, at: r.startedAt });
+  return [...latest.values()];
+}
+export const failed = (s: SourceResult) => s.status === 'error' || s.status === 'invalid-output';
+/** The run of this month in which the AI budget was used up, if there is one. */
+export const budgetRun = (runs: RunReport[], now: string) => runs.find((r) => r.startedAt.slice(0, 7) === now.slice(0, 7) && r.budgetReached);
+
 /** AI spend in the calendar month of `now` (euros). */
 export function spentInMonth(runs: RunReport[], now: string): number {
   const month = now.slice(0, 7);

@@ -1,8 +1,19 @@
-import { findCasal, friendsFull, mayRequest, withoutCasal, type CasalChoice, type Profile, type ProfileInput } from '../domain/family';
+import { findCasal, friendsFull, hasAsked, mayRequest, withoutCasal, type CasalChoice, type Profile, type ProfileInput } from '../domain/family';
 import type { CommunityPorts } from '../ports';
 
 /** What a family does with its own profile, its connections and its casal plan. The profile given is kept up to date with the store. */
 export function familyUseCases({ families, newToken, timestamp, rules }: CommunityPorts) {
+  /** Always on both sides. */
+  async function connectFamilies(a: Profile, b: Profile): Promise<'ok' | 'limit' | 'self'> {
+    if (a.id === b.id) return 'self';
+    if (friendsFull(a, b, rules().maxFriends)) return 'limit';
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      if (!x.friendIds.includes(y.id)) { await families.addFriend(x.id, y.id, timestamp()); x.friendIds.push(y.id); }
+      await families.removeRequest(x.id, y.id);
+      x.requestIds = x.requestIds.filter((id) => id !== y.id);
+    }
+    return 'ok';
+  }
   return {
     async createProfile(input: ProfileInput, now: string): Promise<Profile> {
       const p: Profile = {
@@ -23,16 +34,9 @@ export function familyUseCases({ families, newToken, timestamp, rules }: Communi
     },
 
     // ---------- connections: always on both sides ----------
-    async connectFamilies(a: Profile, b: Profile): Promise<'ok' | 'limit' | 'self'> {
-      if (a.id === b.id) return 'self';
-      if (friendsFull(a, b, rules().maxFriends)) return 'limit';
-      for (const [x, y] of [[a, b], [b, a]] as const) {
-        if (!x.friendIds.includes(y.id)) { await families.addFriend(x.id, y.id, timestamp()); x.friendIds.push(y.id); }
-        await families.removeRequest(x.id, y.id);
-        x.requestIds = x.requestIds.filter((id) => id !== y.id);
-      }
-      return 'ok';
-    },
+    connectFamilies,
+    /** 'not-asked': that family sent no request, so there is nothing to accept. */
+    acceptRequest: async (me: Profile, from: Profile) => (hasAsked(me, from) ? connectFamilies(me, from) : 'not-asked' as const),
     async disconnectFamilies(a: Profile, b: Profile) {
       for (const [x, y] of [[a, b], [b, a]] as const) {
         await families.removeFriend(x.id, y.id);

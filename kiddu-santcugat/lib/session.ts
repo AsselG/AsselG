@@ -1,11 +1,20 @@
 import 'server-only';
 import { cookies, headers } from 'next/headers';
-import { groupById, PROFILE_COOKIE, profileById, profileFromCookie } from './social';
+import { profileFromForm } from './profile-form';
+import { createProfile, groupById, PROFILE_COOKIE, profileById, profileFromCookie } from './social';
 import type { Group, Profile } from './social-logic';
 
 /** The family on this phone, from the profile cookie. */
 export async function currentProfile(): Promise<Profile | null> {
   return profileFromCookie((await cookies()).get(PROFILE_COOKIE)?.value, profileById);
+}
+
+/** The family on this phone; without one, a first name makes it. null: the name is missing. */
+export async function profileOrNew(form: { get: (k: string) => string; all: (k: string) => string[] }, now: string): Promise<{ family: Profile; created: boolean } | null> {
+  const me = await currentProfile();
+  if (me) return { family: me, created: false };
+  const input = profileFromForm(form);
+  return input && { family: await createProfile({ ...input, interests: [], languages: [] }, now), created: true };
 }
 
 /** The signed-in family if it belongs to the group. */

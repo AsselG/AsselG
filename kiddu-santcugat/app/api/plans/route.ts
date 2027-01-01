@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { loadCatalogue } from '@/lib/catalogue';
-import { eventDays, eventTime, isExpired } from '@/lib/filters';
+import { eventDays, eventTime, isExpired, publishedItem } from '@/lib/filters';
 import { pick } from '@/lib/i18n';
 import { createPlan, groupById } from '@/lib/social';
 import { audienceFor, startOnEventDay } from '@/lib/contexts/community/domain/plan';
@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
   const form = await readForm(req);
   const now = await clock();
   const itemId = form.get('item') && form.get('item') !== 'other' ? form.get('item') : undefined;
-  const item = itemId ? (await loadCatalogue()).items.find((i) => i.id === itemId && i.status === 'published') : undefined;
+  const item = itemId ? publishedItem((await loadCatalogue()).items, itemId) : undefined;
   const title = item ? pick(item.title, form.lang, item.originalLanguage) : cleanText(form.get('placeName'), 60);
   if (item && isExpired(item, now)) return see(req, `/${form.lang}/plan/new?item=${item.id}`); // the page says it is over
   const days = item ? eventDays(item, dateOf(now)) : [], date = form.get('date'), time = form.get('time');

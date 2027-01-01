@@ -9,13 +9,15 @@ type StoredProfile = Omit<Profile, 'friendIds' | 'requestIds'> & { friendIds?: s
 type StoredGroup = Omit<Group, 'members'>;
 type StoredRsvp = Rsvp & { since: number };
 
+/** Also for the daily deletion (lib/cleanup.ts). */
+export const COMMUNITY_KEYS = { plan: 'plan:', planAnswer: 'rsvp:' } as const;
 const key = {
   family: (id: string) => `profile:${id}`, familyInvite: (t: string) => `pinvite:${t}`, recovery: (t: string) => `recovery:${t}`,
   friends: (id: string) => `friend:${id}:`, friend: (id: string, other: string) => `friend:${id}:${other}`,
   requests: (to: string) => `freq:${to}:`, request: (to: string, from: string) => `freq:${to}:${from}`,
   group: (id: string) => `group:${id}`, groupInvite: (t: string) => `invite:${t}`,
   members: (gid: string) => `gmember:${gid}:`, member: (gid: string, id: string) => `gmember:${gid}:${id}`,
-  plan: (id: string) => `plan:${id}`, answers: (planId: string) => `rsvp:${planId}:`,
+  plan: (id: string) => `${COMMUNITY_KEYS.plan}${id}`, answers: (planId: string) => `${COMMUNITY_KEYS.planAnswer}${planId}:`,
 };
 /** One answer per family profile, or per first name (any case) for answers without a profile. */
 const answerKey = (planId: string, { profileId, firstName }: Answerer) =>
@@ -102,8 +104,8 @@ export function kvCommunityStore(kv: () => KV): { families: FamilyRepository; cl
         return { ...doc, rsvps: answers.map(({ since: _, ...r }) => r) };
       },
       details: (id) => kv().get<PlanDetails>(key.plan(id)),
-      ids: () => idsUnder('plan:'),
-      allDetails: () => all<PlanDetails>('plan:'),
+      ids: () => idsUnder(COMMUNITY_KEYS.plan),
+      allDetails: () => all<PlanDetails>(COMMUNITY_KEYS.plan),
       save(p) { const { rsvps: _, ...doc } = p as PlanDetails & { rsvps?: Rsvp[] }; return kv().set(key.plan(p.id), doc); },
       async remove(id) { await removeAll(key.answers(id)); await kv().del(key.plan(id)); },
       async changeAnswer(planId, who, status, at) {

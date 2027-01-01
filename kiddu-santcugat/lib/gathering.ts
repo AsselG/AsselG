@@ -20,7 +20,7 @@ export {
 } from './contexts/gathering/domain/draft';
 export { nowSays, takeTheirs, type Difference } from './contexts/gathering/domain/differences';
 export { ASK, CHANGED, SECOND } from './contexts/gathering/domain/questions';
-export type { RunReport, SourceResult } from './contexts/gathering/domain/run-report';
+export { budgetRun, failed, latestBySource, type RunReport, type SourceResult } from './contexts/gathering/domain/run-report';
 export { SAME_POINT_KM } from './contexts/gathering/domain/venues';
 export type { PageCache } from './contexts/gathering/ports';
 

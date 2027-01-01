@@ -4,12 +4,11 @@ import { notFound } from 'next/navigation';
 import { CheckCircle2, ExternalLink } from 'lucide-react';
 import { isLang, t } from '@/lib/i18n';
 import { longDate } from '@/lib/format';
-import { getParty, questions } from '@/lib/party';
+import { getParty, partyDaysKept, questions } from '@/lib/party';
 import { partyTitle } from '@/lib/party-logic';
 import { canManage, hostCookie, isPartyHost } from '@/lib/party-host';
 import { now as clock } from '@/lib/server-context';
 import { origin } from '@/lib/session';
-import { siteConfig } from '@/lib/config';
 import HostPanel from '@/components/HostPanel';
 
 export const dynamic = 'force-dynamic';
@@ -36,7 +35,7 @@ export default async function PartyHostPage({ params, searchParams }: { params: 
         <div className="page-head"><h1>{partyTitle(p, lang)}</h1><p>{longDate(p.start.slice(0, 10), lang)} · {p.start.slice(11)} · {p.venue}</p></div>
       )}
       <p><a className="btn secondary small" href={`/${lang}/party/${p.id}`}><ExternalLink className="i" size={15} aria-hidden />{t(lang, 'hostView')}</a></p>
-      <HostPanel p={p} lang={lang} questions={await questions(p.id)} origin={base} guestLang={guestLang} days={siteConfig().parties?.delete_days_after_party ?? 14}
+      <HostPanel p={p} lang={lang} questions={await questions(p.id)} origin={base} guestLang={guestLang} days={partyDaysKept()}
         mode="host" hostLink={key ? `${base}/${lang}/party/${p.id}/k/${key}` : undefined} flags={{ saved: !!sp.saved, error: !!sp.error, imageError: sp.imgerr }} />
     </div>
   );

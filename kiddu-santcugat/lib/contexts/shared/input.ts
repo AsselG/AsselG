@@ -15,6 +15,9 @@ export function cleanText(raw: unknown, max: number): string {
   return raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+/** Text that may have several lines, cut at `max`. */
+export const cleanParagraphs = (raw: string, max: number) => raw.replace(/\r/g, '').trim().slice(0, max);
+
 /** Keeps only allowed values, in the allowed order (so the display order never depends on the form). */
 export function pickAllowed<T extends string>(raw: unknown[], allowed: readonly T[]): T[] {
   const set = new Set(raw.filter((x): x is string => typeof x === 'string'));

@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { loadCasals } from '@/lib/casals';
+import { loadCasals, offeredTurn } from '@/lib/casals';
 import { addCasal, removeCasal, saveProfile, setCasalStatus } from '@/lib/social';
 import { readForm, see } from '@/lib/http';
 import { currentProfile } from '@/lib/session';
@@ -18,9 +18,9 @@ export async function POST(req: NextRequest) {
     await saveProfile(me);
     return see(req, plan);
   }
-  const casal = loadCasals().casals.find((c) => c.id === form.get('casalId') && c.status === 'published');
-  const turn = casal?.turns.find((t) => t.start === form.get('turn'));
-  if (!casal || !turn) return see(req, plan);
+  const offered = offeredTurn(loadCasals().casals, form.get('casalId'), form.get('turn'));
+  if (!offered) return see(req, plan);
+  const { casal, turn } = offered;
   if (action === 'add') await addCasal(me, casal.id, turn.start, await now());
   if (action === 'registered') await setCasalStatus(me, casal.id, turn.start, 'registered');
   if (action === 'remove') await removeCasal(me, casal.id, turn.start);

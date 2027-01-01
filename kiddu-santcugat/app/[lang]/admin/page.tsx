@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { TriangleAlert } from 'lucide-react';
 import { isLang } from '@/lib/i18n';
 import { requireAdmin } from '@/lib/admin';
-import { listDrafts, listItems, listRuns, monthSpend, type SourceResult } from '@/lib/gathering';
+import { budgetRun, failed, latestBySource, listDrafts, listItems, listRuns, monthSpend } from '@/lib/gathering';
 import { siteConfig } from '@/lib/config';
 import { now as clock } from '@/lib/server-context';
 import AdminNav from '@/components/AdminNav';
@@ -19,13 +19,10 @@ export default async function Dashboard({ params }: { params: Promise<{ lang: st
   const now = await clock();
   const [pending, items, runs, spend] = await Promise.all([listDrafts('pending'), listItems(), listRuns(), monthSpend(now)]);
   const budget = Number(siteConfig().ai.monthly_budget_eur);
-  const month = now.slice(0, 7);
-  const budgetHit = runs.find((r) => r.startedAt.slice(0, 7) === month && r.budgetReached);
+  const budgetHit = budgetRun(runs, now);
   const last = runs[0];
-  // Latest status of each source over the last runs.
-  const sources = new Map<string, SourceResult & { at: string }>();
-  for (const r of runs.slice(0, 200)) for (const s of r.sources) if (!sources.has(s.id)) sources.set(s.id, { ...s, at: r.startedAt });
-  const failing = [...sources.values()].filter((s) => s.status === 'error' || s.status === 'invalid-output');
+  const sources = latestBySource(runs.slice(0, 200));
+  const failing = sources.filter(failed);
 
   return (
     <div className="stack" data-testid="admin-dashboard">
@@ -48,11 +45,11 @@ export default async function Dashboard({ params }: { params: Promise<{ lang: st
 
       <section className="panel">
         <h2>Sources</h2>
-        {sources.size === 0 ? <p className="note">No source has been read yet.</p> : (
+        {sources.length === 0 ? <p className="note">No source has been read yet.</p> : (
           <div className="admin-table-wrap" tabIndex={0} role="region" aria-label="Sources table (scrolls sideways)"><table className="admin-table">
             <thead><tr><th>Source</th><th>Status</th><th>Last read</th><th>Found</th></tr></thead>
             <tbody>
-              {[...sources.values()].map((s) => (
+              {sources.map((s) => (
                 <tr key={s.id} data-testid="source-row" data-id={s.id}>
                   <td><a href={s.url} target="_blank" rel="noopener">{s.name}</a></td>
                   <td data-testid="source-status">{SOURCE_STATUS[s.status]}{s.error ? `: ${s.error}` : ''}</td>

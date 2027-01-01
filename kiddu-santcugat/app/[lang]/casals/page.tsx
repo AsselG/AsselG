@@ -2,8 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Check, Clock, Euro, Languages, Plus } from 'lucide-react';
 import { LANG_NAMES, isLang, pick, t } from '@/lib/i18n';
-import { loadCasals, casalWeeks } from '@/lib/casals';
-import { siteConfig } from '@/lib/config';
+import { casalsFor, casalWeeks, loadCasals, publishedCasals } from '@/lib/casals';
 import { fullDate, weekLabel } from '@/lib/format';
 import { currentProfile } from '@/lib/session';
 import { ThemeIcon } from '@/components/Icons';
@@ -16,14 +15,13 @@ export default async function Casals({ params, searchParams }: { params: Promise
   if (!isLang(lang)) notFound();
   const sp = await searchParams;
   const cat = loadCasals();
-  const published = cat.casals.filter((c) => c.status === 'published');
+  const published = publishedCasals(cat.casals);
   const weeks = casalWeeks(published);
   const age = sp.age && /^\d{1,2}$/.test(sp.age) ? Number(sp.age) : undefined;
   const week = weeks.find((w) => w.start === sp.week)?.start;
-  const shown = published.filter((c) => (age == null || (age >= c.ageMin && age <= c.ageMax)) && (!week || c.turns.some((x) => x.start === week)));
+  const shown = casalsFor(published, { age, week });
   const me = await currentProfile();
   const chosen = new Set((me?.casals ?? []).map((c) => `${c.casalId}|${c.turn}`));
-  void siteConfig;
 
   return (
     <div className="stack">

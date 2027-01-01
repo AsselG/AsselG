@@ -24,6 +24,7 @@ function reach(file: string, seen = new Set<string>()): Set<string> {
 }
 
 const contexts = filesIn('lib/contexts');
+const names = [...new Set(contexts.map((f) => f.split('/')[2]))].filter((n) => n !== 'shared' && !n.includes('.')).sort();
 const domain = contexts.filter((f) => f.includes('/domain/') || f.includes('/shared/'));
 const application = [...contexts.filter((f) => f.includes('/application/')), ...filesIn('pipeline/gather')];
 const adapters = contexts.filter((f) => f.includes('/adapters/'));
@@ -32,7 +33,8 @@ describe('the rules do not depend on the outside', () => {
   it('finds the files it is about', () => {
     expect(domain.length).toBeGreaterThan(8);
     expect(application.length).toBeGreaterThan(10);
-    expect(adapters).toHaveLength(2);
+    expect(adapters).toHaveLength(3);
+    expect(names).toEqual(['catalogue', 'community', 'gathering', 'party']);
     expect([...reach('lib/social.ts')]).toEqual(expect.arrayContaining(['lib/store.ts', 'node:fs/promises', 'lib/contexts/community/domain/plan.ts'])); // it does follow imports
   });
   for (const file of domain) {
@@ -44,17 +46,25 @@ describe('the rules do not depend on the outside', () => {
   }
   for (const file of application) {
     it(`${file}: the outside only through ports`, () => {
-      const outside = [...reach(file)].filter((x) => adapters.includes(x) || /^(next|react|server-only|yaml|@netlify|@anthropic-ai|node:(?!crypto))/.test(x) || /^lib\/(store|config|places|server-context|generated|party)|^data\//.test(x));
+      const outside = [...reach(file)].filter((x) => adapters.includes(x) || /^(next|react|server-only|yaml|@netlify|@anthropic-ai|node:(?!crypto))/.test(x) || /^lib\/(store|config|places|server-context|generated|party|social|cleanup|catalogue|casals|gathering)|^data\//.test(x));
       expect(outside).toEqual([]);
       expect(code(file)).not.toMatch(/process\.env|new Date\(\)|Date\.now\(\)/);
     });
   }
-  it('the two contexts do not know each other', () => {
-    const crossing = contexts.filter((f) => [...reach(f)].some((x) => x.startsWith(f.includes('/gathering/') ? 'lib/contexts/community/' : 'lib/contexts/gathering/')));
+  it('the contexts do not know each other', () => {
+    const crossing = contexts.flatMap((f) => [...reach(f)].filter((x) => x.startsWith('lib/contexts/') && ![f.split('/')[2], 'shared'].includes(x.split('/')[2])).map((x) => `${f} → ${x}`));
     expect(crossing).toEqual([]);
   });
-  it('only the two entry files choose the store', () => {
+  it('what runs in the browser never brings the store along', () => {
+    const browser = [...filesIn('components'), ...filesIn('app')].filter((f) => /^'use client'/.test(code(f)));
+    expect(browser.length).toBeGreaterThan(5);
+    expect(browser.flatMap((f) => [...reach(f)].filter((x) => /^(node:|server-only$|next\/headers$)|^lib\/store/.test(x)).map((x) => `${f} → ${x}`))).toEqual([]);
+  });
+  it('the map script stands on its own: it is started inside the version that is live', () => {
+    expect([...reach('scripts/osm-changes.ts')].filter((x) => !x.startsWith('scripts/osm/') && x !== 'node:crypto')).toEqual([]);
+  });
+  it('only the entry files choose the store', () => {
     const users = ['lib', 'pipeline', 'app', 'components'].flatMap(filesIn).filter((f) => importsOf(f).some((n) => adapters.includes(resolve(f, n) ?? '')));
-    expect(users.sort()).toEqual(['lib/gathering.ts', 'lib/social.ts']);
+    expect(users.sort()).toEqual(['lib/cleanup.ts', 'lib/gathering.ts', 'lib/party.ts', 'lib/social.ts']);
   });
 });

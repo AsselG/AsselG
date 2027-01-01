@@ -38,7 +38,7 @@ A real birthday party is live on production (15 Jan 2027; deleted automatically 
 Until it is over and deleted:
 - No change to how parties are stored (`party:*`, `partyans:*`, `partyq:*`, `partyimg:*` keys and their fields). No migrations.
 - `tests/unit/live-party.test.ts` holds its exact stored shape (made-up names). It must pass unchanged; never edit it to make a change pass.
-- Refactors of party code (lib/party*, app/**/party/**, components/HostPanel, BirthdayBuilder, PartyFields) wait until after the party (owner's decision, 2026-12-20).
+- Refactors of party code are allowed again (owner's decision, 2027-01-01; before: wait until after the party). How parties are stored still does not change.
 - After every deploy run `node scripts/smoke-party.mjs <invitation URL>` (read-only). Never submit forms on the live party.
 
 ## Project notes

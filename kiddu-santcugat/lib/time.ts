@@ -17,6 +17,9 @@ export function parseNaive(s: string): Date {
   return new Date(s.length === 10 ? `${s}T00:00:00Z` : `${s}:00Z`);
 }
 
+/** A time of day, "HH:MM". */
+export const isClock = (time: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+
 export function dateOf(s: string): string {
   return s.slice(0, 10);
 }

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isLang, pick, t, LOCALES } from '@/lib/i18n';
 import { loadCatalogue } from '@/lib/catalogue';
-import { eventDays, eventTime, isExpired, visibleItems } from '@/lib/filters';
+import { eventDays, eventTime, isExpired, publishedItem, visibleItems } from '@/lib/filters';
 import { filterContext } from '@/lib/server-context';
 import { groupById, memberOf, currentProfile } from '@/lib/session';
 import { profileById } from '@/lib/social';
@@ -18,7 +18,7 @@ export default async function NewPlan({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   const ctx = await filterContext();
   const items = (await loadCatalogue()).items;
-  const item = sp.item ? items.find((i) => i.id === sp.item && i.status === 'published') : undefined;
+  const item = publishedItem(items, sp.item);
   const group = sp.group ? await groupById(sp.group) : null;
   const member = await memberOf(group);
   const me = await currentProfile();

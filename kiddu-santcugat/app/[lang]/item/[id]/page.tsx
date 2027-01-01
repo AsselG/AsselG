@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { DICTS, isLang, pick, t, LANG_NAMES, type Key } from '@/lib/i18n';
 import { loadCatalogue } from '@/lib/catalogue';
-import { ageDays, isExpired, similarUpcoming } from '@/lib/filters';
+import { ageDays, isExpired, publishedItem, similarUpcoming } from '@/lib/filters';
 import { filterContext } from '@/lib/server-context';
 import { ageLabel, longDate, priceLabel, distanceLabel } from '@/lib/format';
 import { dateOf } from '@/lib/time';
@@ -18,7 +18,7 @@ export default async function ItemPage({ params }: { params: Promise<{ lang: str
   if (!isLang(lang)) notFound();
   const L = lang as Lang;
   const catalogue = await loadCatalogue();
-  const item = catalogue.items.find((i) => i.id === id && i.status === 'published');
+  const item = publishedItem(catalogue.items, id);
   if (!item) notFound();
   const ctx = await filterContext();
   const age = ageDays(item, ctx.now);
