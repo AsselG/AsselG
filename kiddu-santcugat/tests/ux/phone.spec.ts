@@ -41,7 +41,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
 });
 
 const pages = () => [
-  '', '/privacy', '/item/p-park', '/plan/new?item=p-park', `/p/${ids.plan}`, '/create', '/create/birthday', `/party/${ids.party}`, `/party/${ids.party}/host`,
+  '', '/hola', '/privacy', '/item/p-park', '/plan/new?item=p-park', `/p/${ids.plan}`, '/create', '/create/birthday', `/party/${ids.party}`, `/party/${ids.party}/host`,
   '/me', '/class', `/class/${ids.group}`, `/g/${ids.invite}`, '/casals', '/casals/plan',
   '/admin', '/admin/queue', '/admin/items', '/admin/runs', '/admin/parties', `/admin/parties/${ids.party}`, '/groups/new',
 ];

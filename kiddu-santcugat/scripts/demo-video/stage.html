@@ -1,0 +1,106 @@
+<!doctype html><meta charset="utf-8">
+<!-- The demo video, 1080 x 1920. frame(t) draws second t; render.mjs films it. The two Ds of the logo are the characters. -->
+<style>
+@font-face { font-family: Grotesk; src: url(/fonts/grotesk.woff2); font-weight: 300 700; }
+@font-face { font-family: Inter; src: url(/fonts/inter.woff2); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1080px; height: 1920px; overflow: hidden; background: #5b4cf0; font-family: Grotesk; color: #0d1124; -webkit-font-smoothing: antialiased; }
+.scene { position: absolute; inset: 0; overflow: hidden; }
+.cap { position: absolute; left: 76px; right: 60px; top: 104px; font-weight: 700; font-size: 104px; line-height: .98; letter-spacing: -.05em; }
+.cap span { display: inline-block; white-space: pre; will-change: transform; }
+.sub { position: absolute; left: 80px; top: 336px; right: 80px; font: 600 38px/1.25 Inter; letter-spacing: -.01em; }
+.phone { position: absolute; left: 196px; top: 438px; width: 688px; height: 1480px; border-radius: 96px; background: #0d1124; padding: 14px; box-shadow: 0 60px 90px -40px rgba(13,17,36,.55); }
+.screen { position: relative; width: 660px; height: 1428px; border-radius: 82px; overflow: hidden; background: #f3f4fb; }
+.page { position: absolute; inset: 0; background: #f3f4fb; }
+.page > img.long { position: absolute; left: 0; top: 0; width: 660px; }
+.bar { position: absolute; left: 0; top: 0; width: 660px; }
+.nav { position: absolute; border-radius: 37px; box-shadow: 0 30px 60px -20px rgba(40,30,120,.45); }
+.cover { position: absolute; background: #fdfdff; }
+.tap { position: absolute; width: 130px; height: 130px; margin: -65px; border-radius: 50%; background: rgba(13,17,36,.22); border: 6px solid #fff; box-shadow: 0 0 0 4px rgba(13,17,36,.35); opacity: 0; }
+.line { position: absolute; background: #fff; border-radius: 64px 64px 64px 14px; padding: 30px 48px 36px; font-weight: 700; letter-spacing: -.045em; line-height: 1; white-space: nowrap; transform-origin: 0 100%; }
+svg { position: absolute; overflow: visible; }
+.end h1 { position: absolute; left: 0; right: 0; top: 1010px; text-align: center; color: #fff; font-size: 128px; line-height: .98; letter-spacing: -.05em; }
+.end .url { position: absolute; left: 50%; top: 1330px; transform: translateX(-50%); background: #fbbf24; border-radius: 99px; padding: 30px 52px 34px; font-size: 50px; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
+.end p { position: absolute; left: 0; right: 0; text-align: center; color: #fff; font: 600 40px Inter; top: 1500px; }
+.end small { position: absolute; left: 90px; right: 90px; bottom: 70px; text-align: center; color: #d9d5ff; font: 500 25px/1.45 Inter; }
+</style>
+<body></body>
+<script>
+const P = new URLSearchParams(location.search), lang = P.get('lang'), K = 660 / 390, $ = (h, to = document.body) => { const d = document.createElement('template'); d.innerHTML = h.trim(); return to.appendChild(d.content.firstChild); };
+const T = {
+  ca: { ask: ['Què fem avui?', 'I ara què fem?', 'I demà?', 'I diumenge??'], a: ['Mira', 'el mapa.'], as: 'Plans reals per a nens i nenes a Sant Cugat.', b: ['Fes-ne un pla', 'amb amics.'], bs: 'Comparteix un enllaç i mira qui s’hi apunta.', c: ['Aniversaris sense', '47 missatges.'], cs: 'Qui ve i què menja, en una sola pàgina.', end: 'Avui ja<br>hi ha pla.', no: 'Sense compte. Sense app.', small: 'Activitats reals de gener de 2027. Les famílies i l’aniversari són inventats. Mapa © col·laboradors d’OpenStreetMap.' },
+  es: { ask: ['¿Qué hacemos hoy?', '¿Y ahora qué?', '¿Y mañana?', '¿Y el domingo??'], a: ['Mira', 'el mapa.'], as: 'Planes reales para niños y niñas en Sant Cugat.', b: ['Haz un plan', 'con amigos.'], bs: 'Comparte un enlace y mira quién se apunta.', c: ['Cumpleaños sin', '47 mensajes.'], cs: 'Quién viene y qué come, en una sola página.', end: 'Hoy ya<br>hay plan.', no: 'Sin cuenta. Sin app.', small: 'Actividades reales de enero de 2027. Las familias y el cumpleaños son inventados. Mapa © colaboradores de OpenStreetMap.' },
+  en: { ask: ['What are we doing today?', 'And now what?', 'And tomorrow?', 'And Sunday??'], a: ['Look at', 'the map.'], as: 'Real plans for children in Sant Cugat.', b: ['Make it a plan', 'with friends.'], bs: 'Share one link and see who’s in.', c: ['Birthdays without', '47 messages.'], cs: 'Who’s coming and who eats what, on one page.', end: 'Today has<br>a plan.', no: 'No account. No app.', small: 'Real events of January 2027. The families and the birthday are invented. Map © OpenStreetMap contributors.' },
+}[lang];
+const clamp = (x) => Math.max(0, Math.min(1, x)), out = (x) => 1 - (1 - x) ** 4, io = (x) => (x < .5 ? 8 * x ** 4 : 1 - (-2 * x + 2) ** 4 / 2);
+const back = (x) => 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2, k = (t, a, d, e = out) => e(clamp((t - a) / d)), mix = (a, b, x) => a + (b - a) * x;
+/** A friend: the D of the logo. look -1..1, blink 0..1, talk 0..1. */
+const D = (fill, face) => `<svg viewBox="0 0 37 44" width="370" height="440"><path d="M4 2h15a20 20 0 0 1 0 40H4a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z" fill="${fill}"/><g class="eyes" fill="${face}"><ellipse cx="12" cy="18" rx="2.9" ry="2.9"/><ellipse cx="23" cy="18" rx="2.9" ry="2.9"/></g><path class="mouth" fill="${face}" stroke="${face}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function pose(el, { x, y, s = 1, r = 0, look = 0, up = 0, blink = 0, talk = 0 }) {
+  el.style.transform = `translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`;
+  el.querySelector('.eyes').setAttribute('transform', `translate(${look * 2.4} ${-up * 2.2 + 18 * blink * .92}) scale(1 ${1 - blink * .92})`);
+  el.querySelector('.mouth').setAttribute('d', `M${12.5 + look * 2.4} ${27 - up}q5 ${5.4 + talk * 1.5} 10 0q-5 ${5.4 + talk * 9} -10 0z`);
+}
+/** The next colour comes in as a growing D. */
+const wipe = (el, x) => { if (x >= 1) { el.style.clipPath = 'none'; return; } const s = Math.max(.001, x) * 3900, left = 540 - s * .42, top = 1120 - s / 2; el.style.clipPath = `path('M${left} ${top}h${s * .36}a${s / 2} ${s / 2} 0 0 1 0 ${s}h${-s * .36}z')`; };
+const words = (el, t, at) => [...el.querySelectorAll('span')].forEach((w, i) => { const x = k(t, at + i * .09, .55, back); w.style.transform = `translateY(${(1 - x) * 90}px) rotate(${(1 - x) * 5}deg)`; w.style.opacity = clamp(x * 2.5); });
+const caption = (s, lines, sub) => { const c = $(`<div class="cap">${lines.map((l) => l.split(' ').map((w) => `<span>${w} </span>`).join('')).join('<br>')}</div>`, s); return [c, $(`<div class="sub">${sub}</div>`, s)]; };
+
+let spots, hook, one, two, three, end, ready;
+async function build() {
+  spots = await (await fetch(`/shots/${lang}/spots.json`)).json(); const img = (n) => `/shots/${lang}/${n}.jpg`;
+  const phone = (s) => { const p = $('<div class="phone"><div class="screen"></div></div>', s); return { p, screen: p.firstChild }; };
+  const page = (screen, n) => { const d = $(`<div class="page"><img class="long" src="${img(n)}"><img class="bar" src="/shots/${lang}/topbar.png"></div>`, screen); return d; };
+  const nav = (screen) => $(`<img class="nav" src="/shots/${lang}/nav.png" style="left:${spots.nav.x * K}px;width:${spots.nav.width * K}px;bottom:${22 * K * .9}px">`, screen);
+  const tap = (screen) => $('<div class="tap"></div>', screen);
+  hook = { s: $('<div class="scene" style="background:#5b4cf0"></div>') };
+  hook.lines = T.ask.map((a, i) => $(`<div class="line" style="font-size:${[lang === 'en' ? 78 : lang === 'es' ? 96 : 118, 82, 92, 118][i]}px">${a}</div>`, hook.s)); hook.big = $(D('#fff', '#3f31c4'), hook.s); hook.kid = $(D('#67e8f9', '#0d1124'), hook.s);
+  one = { s: $('<div class="scene" style="background:#67e8f9"></div>') }; one.cap = caption(one.s, T.a, T.as); Object.assign(one, phone(one.s)); one.pages = ['any', 'weekend', 'item'].map((n) => page(one.screen, n)); one.nav = nav(one.screen); one.tap = tap(one.screen);
+  two = { s: $('<div class="scene" style="background:#fbbf24"></div>') }; two.cap = caption(two.s, T.b, T.bs); Object.assign(two, phone(two.s)); two.pages = ['item', 'plan'].map((n) => page(two.screen, n)); two.nav = nav(two.screen); two.tap = tap(two.screen);
+  const [lx, ly, lw, lh] = spots.plan.list, [gx, gy, gw, gh] = spots.plan.going, cover = (x, y, w, h) => $(`<div class="cover" style="left:${x * K}px;top:${y * K}px;width:${w * K}px;height:${h * K}px"></div>`, two.cov);
+  two.cov = $('<div style="position:absolute;inset:0"></div>', two.pages[1]); two.pages[1].insertBefore(two.cov, two.pages[1].querySelector('.bar'));
+  two.going = cover(gx - 4, gy - 3, gw + 90, gh + 6); two.rows = [1, 2, 3].map((i) => cover(lx - 4, ly + i * lh / 4 - 1, lw + 8, lh / 4 + 2));
+  three = { s: $('<div class="scene" style="background:#ff9ec4"></div>') }; three.bits = Array.from({ length: 34 }, (_, i) => $(`<svg viewBox="0 0 19 22" width="38" height="44"><path d="M1 0h8a11 11 0 0 1 0 22H1z" fill="${['#5b4cf0', '#67e8f9', '#fbbf24', '#fff'][i % 4]}"/></svg>`, three.s)); three.cap = caption(three.s, T.c, T.cs); Object.assign(three, phone(three.s)); three.pages = ['invite', 'answer', 'host'].map((n) => page(three.screen, n)); three.nav = nav(three.screen); three.tap = tap(three.screen);
+  end = { s: $('<div class="scene end" style="background:#5b4cf0"></div>') }; end.a = $(D('#fff', '#3f31c4'), end.s); end.b = $(D('#67e8f9', '#0d1124'), end.s); end.h = $(`<h1>${T.end}</h1>`, end.s); end.u = $('<div class="url">kiddu-santcugat.netlify.app</div>', end.s); end.p = $(`<p>${T.no}</p>`, end.s); end.m = $(`<small>${T.small}</small>`, end.s);
+  await document.fonts.ready; hook.lines.forEach((l, i) => { const room = [900, 840, 900, 800][i]; if (l.offsetWidth > room) l.style.fontSize = `${parseFloat(l.style.fontSize) * room / l.offsetWidth}px`; }); await Promise.all([...document.images].map((i) => i.decode())); ready = true; frame(0);
+}
+const scroll = (pg, y) => { pg.querySelector('.long').style.transform = `translateY(${-y * K}px)`; };
+const slide = (from, to, x) => { to.style.transform = `translateX(${(1 - x) * 660}px)`; from.style.transform = `translateX(${-x * 200}px)`; to.style.visibility = x > 0 ? 'visible' : 'hidden'; };
+const press = (el, t, at, [x, y, w, h], sc, dx = .5) => { const q = t - at + .35; if (q < 0 || q > .85) { return; } el.style.left = `${(x + w * dx) * K}px`; el.style.top = `${(y + h / 2 - sc) * K}px`; const on = clamp(q / .2) * (1 - clamp((q - .55) / .3)), down = q > .3 && q < .5 ? .82 : 1 + clamp((q - .5) / .35) * .7; el.style.opacity = on; el.style.transform = `scale(${down})`; };
+const rise = (o, t, at) => { const x = k(t, at, .8); o.p.style.transform = `translateY(${(1 - x) * 1500}px) rotate(${(1 - x) * 7}deg)`; words(o.cap[0], t, at + .05); const s = k(t, at + .45, .5); o.cap[1].style.opacity = s; o.cap[1].style.transform = `translateY(${(1 - s) * 24}px)`; };
+const A = 3.5, B = 10.9, C = 16.4, E = 23.9, END = 28; window.LENGTH = END; window.CHAPTERS = [A, B, C];
+function frame(t) {
+  const blink = (o) => { const q = (t + o) % 2.7; return q < .12 ? Math.sin(q / .12 * Math.PI) : 0; };
+  // 1. The question every parent knows
+  hook.s.style.display = t < A + .8 ? '' : 'none';
+  const at = [.25, 1.15, 1.85, 2.45], pos = [[90, 690], [160, 510], [90, 320], [170, 100]], rot = [-2, 2, -3, 2]; let talk = 0;
+  hook.lines.forEach((l, i) => { const x = k(t, at[i], .4, back); l.style.opacity = clamp(x * 3); l.style.transform = `translate(${pos[i][0]}px,${pos[i][1]}px) rotate(${rot[i]}deg) scale(${mix(.3, 1, x)})`; const q = t - at[i]; if (q > 0 && q < .55) talk = Math.abs(Math.sin(q * 17)); });
+  const jump = at.reduce((h, a) => { const q = (t - a) / .5; return q > 0 && q < 1 ? Math.max(h, Math.sin(q * Math.PI)) : h; }, 0);
+  const kin = k(t, 0, .5, back); pose(hook.kid, { x: 90, y: 1160 - jump * 70 + (1 - kin) * 900, s: 1.25, r: -6 + jump * 5, look: .8, up: .8, blink: blink(0), talk });
+  pose(hook.big, { x: 520, y: 1050 + jump * 8, s: 1.75, r: 3, look: -1, up: mix(0, 1, k(t, 2.5, .4)), blink: t > 3 ? 1 * k(t, 3, .15) : blink(1.3), talk: 0 });
+  // 2. The map
+  one.s.style.display = t >= A && t < B + .8 ? '' : 'none'; wipe(one.s, k(t, A, .7, io)); one.tap.style.opacity = 0; rise(one, t, A + .35);
+  const w = A + 2, [, my] = spots.weekend.map, [, cy] = spots.weekend.card, c = A + 6.5;
+  scroll(one.pages[0], 0); one.pages[1].style.opacity = t >= w + .1 ? k(t, w + .1, .18) : 0;
+  const s1 = mix(0, my - 96, k(t, w + .5, .8, io)), s2 = mix(s1, cy - 330, k(t, w + 2.45, 1.5, io)); scroll(one.pages[1], s2);
+  press(one.tap, t, w, spots.any.weekend, 0); press(one.tap, t, c, spots.weekend.card, cy - 330);
+  slide(one.pages[1], one.pages[2], k(t, c + .18, .45)); scroll(one.pages[2], 0); if (t < w + .5) one.pages[1].style.transform = '';
+  // 3. Friends
+  two.s.style.display = t >= B && t < C + .8 ? '' : 'none'; wipe(two.s, k(t, B, .7, io)); two.tap.style.opacity = 0; rise(two, t, B + .35);
+  const p = B + 1.75; scroll(two.pages[0], 0); press(two.tap, t, p, spots.item.plan, 0); slide(two.pages[0], two.pages[1], k(t, p + .15, .45));
+  const ps = mix(0, 90, k(t, p + .5, .7, io)); scroll(two.pages[1], ps); two.cov.style.transform = `translateY(${-ps * K}px)`;
+  two.rows.forEach((r, i) => { const x = k(t, p + 1.05 + i * .5, .35); r.style.transform = `translateX(${x * 720}px)`; }); two.going.style.transform = `translateX(${k(t, p + 2.3, .35) * 720}px)`;
+  // 4. The birthday
+  three.s.style.display = t >= C && t < E + .8 ? '' : 'none'; wipe(three.s, k(t, C, .7, io)); three.tap.style.opacity = 0; rise(three, t, C + .35);
+  const f = C + 2, top = spots.answer.child[1] - 190, low = spots.answer.send[1] - 560, hs = spots.host.answers[1] - 84;
+  const a1 = mix(0, top, k(t, f, .8, io)); scroll(three.pages[0], a1); scroll(three.pages[1], mix(a1, low, k(t, f + 1.75, .8, io)));
+  three.pages[1].style.opacity = t >= f + 1.3 ? k(t, f + 1.3, .15) : 0; press(three.tap, t, f + 1.2, spots.answer.yes, top, .3); press(three.tap, t, f + 2.95, spots.answer.send, low);
+  slide(three.pages[1], three.pages[2], k(t, f + 3.15, .45)); if (t < f + 3.15) three.pages[1].style.transform = ''; scroll(three.pages[2], mix(hs, hs + 40, k(t, f + 3.4, 2)));
+  three.bits.forEach((b, i) => { const q = clamp((t - f - 3.3 - (i % 5) * .05) / 2.1), an = i * 2.4, v = 560 + (i * 97) % 420; b.style.opacity = q > 0 && q < 1 ? 1 - q ** 4 : 0; b.style.transform = `translate(${540 + Math.cos(an) * v * out(q) * 1.1 - 19}px,${1000 + Math.sin(an) * v * out(q) * .8 + 900 * q * q}px) rotate(${an * 57 + q * 500}deg) scale(${1.1 + (i % 3) * .4})`; });
+  // 5. The answer
+  end.s.style.display = t >= E ? '' : 'none'; wipe(end.s, k(t, E, .7, io)); const e = k(t, E + .35, .9, back), hop = Math.abs(Math.sin(clamp((t - E - 1.25) / .9) * Math.PI * 2)) * 34;
+  pose(end.a, { x: mix(-520, 158, e), y: 420 - hop, r: 0, s: 1, look: mix(0, 1, k(t, E + .9, .3)), blink: blink(.4), talk: hop / 34 * .8 }); pose(end.b, { x: mix(1220, 552, e), y: 420 - hop, s: 1, look: mix(0, -1, k(t, E + .9, .3)), blink: blink(.9), talk: hop / 34 * .8 });
+  [[end.h, .8], [end.u, 1.15], [end.p, 1.4], [end.m, 1.6]].forEach(([el, d]) => { const x = k(t, E + d, .5); el.style.opacity = x; el.style.transform = `${el === end.u ? 'translateX(-50%) ' : ''}translateY(${(1 - x) * 50}px)`; });
+}
+build();
+</script>

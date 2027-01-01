@@ -1,0 +1,64 @@
+/* The page parents send to other parents: flat colours to the edge of the screen, the same in light and dark. */
+body:has(.hola) { padding-bottom: 0; }
+body:has(.hola) .mainnav { display: none; }
+body:has(.hola) .wrap { max-width: none; padding: 0; animation: none; }
+body:has(.hola) footer { margin-top: 0; border: 0; }
+.hola { --violet: #5b4cf0; --cyan: #67e8f9; --sun: #fbbf24; --pink: #ff9ec4; --dark: #0d1124; color: var(--dark); overflow: clip; }
+.hola h1, .hola h2 { font-weight: 700; letter-spacing: -.045em; line-height: 1; text-wrap: balance; }
+.hola h2 { font-size: clamp(38px, 10vw, 68px); }
+.hola p { margin: 16px 0 0; font-size: 18px; max-width: 36ch; text-wrap: pretty; }
+.hola section { padding: clamp(44px, 7vw, 88px) max(20px, calc((100vw - 1120px) / 2)); }
+.hola a:focus-visible, .hola button:focus-visible { outline: 4px solid var(--dark); outline-offset: 3px; box-shadow: 0 0 0 3px #fff; }
+
+.hola-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; padding: 14px 28px; border-radius: 99px; background: var(--sun); color: var(--dark); font: 700 20px/1.15 var(--display); letter-spacing: -.02em; text-decoration: none; transition: transform .15s; }
+.hola-btn.ink { background: var(--dark); color: #fff; }
+@media (max-width: 420px) { .hola-btn { font-size: 18px; padding-inline: 22px; } }
+.hola-btn:hover { transform: translateY(-2px); } .hola-btn:active { transform: scale(.97); }
+.hola .hola-small { font-size: 15px; }
+
+.hola-hero { background: var(--violet); color: #fff; display: grid; gap: 40px; }
+.hola section.hola-hero { padding-top: clamp(28px, 5vw, 64px); }
+.hola-say { background: #fff; color: var(--dark); border-radius: 40px 40px 40px 8px; padding: 22px 28px 28px; width: fit-content; max-width: 100%; transform: rotate(-2deg); transform-origin: 0 100%; animation: say .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+/* As large as the longer of its two lines allows (--n letters). */
+.hola-say h1 { font-size: min(104px, calc((100vw - 104px) / (var(--n) * .55))); white-space: nowrap; }
+.hola-kid { display: block; width: clamp(104px, 30vw, 148px); margin: 14px 0 0 2px; transform: rotate(-5deg); }
+.hola-kid svg, .hola-pair svg { display: block; width: 100%; }
+.hola .hola-lead { font-size: 20px; line-height: 1.4; margin-top: 20px; }
+.hola-hero .hola-btn { margin-top: 8px; }
+@keyframes say { from { transform: rotate(6deg) scale(.5); opacity: 0; } }
+
+.film { position: relative; width: min(100%, 380px); margin-inline: auto; aspect-ratio: 9 / 16; }
+.film video { display: block; width: 100%; height: 100%; border-radius: 40px; object-fit: cover; background: #4a3cdc; box-shadow: 0 40px 70px -30px rgba(13, 17, 36, .6); }
+.film button { position: absolute; inset: 0; width: 100%; border: 0; border-radius: 40px; background: none; cursor: pointer; }
+.film-play { position: absolute; left: 50%; bottom: 3%; translate: -50%; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 26px 0 22px; border-radius: 99px; background: var(--sun); color: var(--dark); font: 700 19px var(--display); letter-spacing: -.02em; white-space: nowrap; }
+.film-pause { position: absolute; right: 14px; bottom: 14px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: rgba(13, 17, 36, .72); color: #fff; }
+
+.hola-now { background: var(--cyan); display: grid; gap: 32px; }
+.hola .hola-count { font: 700 24px/1.2 var(--display); letter-spacing: -.02em; }
+.hola-now ul { list-style: none; margin: 0; padding: 0; border-top: 3px solid var(--dark); }
+.hola-now li { border-bottom: 3px solid var(--dark); }
+.hola-now li a { display: grid; gap: 4px; padding: 16px 0 18px; text-decoration: none; }
+.hola-now li span { font-weight: 600; font-size: 15px; }
+.hola-now li strong { font: 700 clamp(21px, 5.4vw, 28px)/1.1 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere; }
+.hola-now li a:hover strong { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; }
+
+.hola-two { display: grid; }
+.hola-two section { display: flex; flex-direction: column; padding-bottom: 0; }
+.hola-plan { background: var(--sun); } .hola-party { background: var(--pink); }
+.hola-two a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.hola-two img { display: block; width: min(100%, 420px); height: auto; margin: 32px auto 0; border-radius: 30px 30px 0 0; box-shadow: 0 -10px 50px -20px rgba(13, 17, 36, .45); }
+
+.hola-pass { background: var(--violet); color: #fff; display: grid; gap: 32px; }
+.hola-pair { display: flex; gap: 8px; }
+.hola-pair span { width: clamp(120px, 38vw, 210px); animation: hop 3.2s ease-in-out infinite; }
+.hola-pair span + span { animation-delay: .18s; }
+@keyframes hop { 0%, 70%, 100% { transform: none; } 78% { transform: translateY(-16px); } 86% { transform: none; } 92% { transform: translateY(-7px); } }
+
+@media (min-width: 860px) {
+  .hola-hero { grid-template-columns: minmax(0, 1fr) 380px; gap: 64px; align-items: center; }
+  .hola-now { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 64px; }
+  .hola-two { grid-template-columns: 1fr 1fr; }
+  .hola .hola-two section { padding-inline: max(20px, calc((100vw - 1120px) / 2)) 56px; } .hola .hola-two section + section { padding-inline: 56px max(20px, calc((100vw - 1120px) / 2)); }
+  .hola-two h2 { font-size: clamp(38px, 4.4vw, 56px); } .hola-two img { margin-top: auto; } .hola-two p:last-of-type { margin-bottom: 36px; }
+  .hola-pass { grid-template-columns: auto minmax(0, 1fr); gap: 64px; align-items: center; }
+}
