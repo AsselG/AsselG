@@ -22,7 +22,7 @@ export class ChangeReader implements Day {
   found = new Map<string, Seen>();
   drawn = new Map<string, Drawn>();
   private ids: Set<string>; private box: Box | null; private points: RegExp | null;
-  private refs = new Map<string, string[]>(); private nodes = new Map<string, Point>(); // points in our town
+  private refs = new Map<string, string[]>(); private nodes = new Map<string, { version: number; at: Point | null }>(); // points that were in our town; null: and left it
   private edits = new Set<string>(); private lines = new Map<string, string[]>(); // the lines of the edits that touched them: borders of a group. Forgotten with this reader
   private ended = new Map<string, number>(); // drawn in this file, and removed or closed in it as well: with which version
   private rest = ''; private deleting = false;
@@ -41,10 +41,10 @@ export class ChangeReader implements Day {
     if (!this.rest.includes('</osmChange>')) throw new Error('the change file is cut off');
     this.scan(this.rest); this.rest = '';
     for (const [key, d] of this.drawn) {
-      d.at = (this.refs.get(key) ?? []).flatMap((r) => (r.startsWith('way/') ? this.lines.get(r) ?? [] : [r])).flatMap((r) => { const p = this.nodes.get(r); return p ? [p] : []; });
+      d.at = (this.refs.get(key) ?? []).flatMap((r) => (r.startsWith('way/') ? this.lines.get(r) ?? [] : [r])).flatMap((r) => { const p = this.nodes.get(r)?.at; return p ? [p] : []; });
       if (!d.at.length && !d.members.length) this.drawn.delete(key); // elsewhere in the world, or nobody knows where
     }
-    if (this.box) for (const [key, x] of this.found) if (x.tags && key.startsWith('node/')) x.at = this.nodes.get(key.slice(5)) ?? null;
+    if (this.box) for (const [key, x] of this.found) if (x.tags && key.startsWith('node/')) x.at = this.nodes.get(key.slice(5))?.at ?? null;
   }
   private object(text: string, from: number) {
     const open = /<(node|way|relation) id="(\d+)"(?:[^">]|"[^"]*")*>/y; open.lastIndex = from;
@@ -55,6 +55,11 @@ export class ChangeReader implements Day {
     const attr = (name: string) => new RegExp(` ${name}="(\\d+)"`).exec(m[0])?.[1] ?? '';
     return { key: `${m[1]}/${m[2]}`, version: Number(attr('version')), tags, body, end: from + m[0].length + body.length };
   }
+  /** A file can have several versions of a point: the newest one says where it is. */
+  private place(id: string, head: string, at: Point | null) {
+    const version = Number(/ version="(\d+)"/.exec(head)?.[1]), was = this.nodes.get(id);
+    if (!was || version >= was.version) this.nodes.set(id, { version, at });
+  }
   private scan(text: string) {
     const corners = (body: string) => [...body.matchAll(/<nd ref="(\d+)"/g)].map((x) => x[1]);
     const objectAt = (i: number) => Math.max(...['node', 'way', 'relation'].map((x) => text.lastIndexOf(`<${x} id="`, i)));
@@ -62,7 +67,7 @@ export class ChangeReader implements Day {
       const p: Point = [Number(m[1]), Number(m[2])];
       if (!within(this.box, p)) continue;
       const head = text.slice(text.lastIndexOf('<node id="', m.index), m.index), id = /^<node id="(\d+)"/.exec(head)?.[1];
-      if (id) { this.nodes.set(id, p); this.edits.add(EDIT.exec(head)?.[1] ?? ''); }
+      if (id) { this.place(id, head, p); this.edits.add(EDIT.exec(head)?.[1] ?? ''); }
     }
     let end = 0;
     for (const m of text.matchAll(PLACE)) {
@@ -80,7 +85,11 @@ export class ChangeReader implements Day {
     for (const m of text.matchAll(/<(?:(create|modify|delete)>|(node|way|relation) id="(\d+)")/g)) {
       if (m[1]) { this.deleting = m[1] === 'delete'; continue; }
       const key = `${m[2]}/${m[3]}`, drawn = this.drawn.get(key);
-      if (m[2] === 'way' && this.edits.has(EDIT.exec(text.slice(m.index, text.indexOf('>', m.index) + 1))?.[1] ?? '-')) this.lines.set(key, corners(this.object(text, m.index)!.body)); // the points come first in a file
+      if (m[2] === 'node' && this.nodes.has(m[3])) { // was it put outside our town?
+        const head = text.slice(m.index, text.indexOf('>', m.index) + 1), p = / lat="([-\d.]+)" lon="([-\d.]+)"/.exec(head);
+        if (p && !within(this.box, [Number(p[1]), Number(p[2])])) this.place(m[3], head, null);
+      }
+      if (m[2] === 'way' && (this.lines.has(key) || this.edits.has(EDIT.exec(text.slice(m.index, text.indexOf('>', m.index) + 1))?.[1] ?? '-'))) this.lines.set(key, corners(this.object(text, m.index)!.body)); // the points come first in a file
       if (!drawn && !this.ids.has(key)) continue;
       const o = this.object(text, m.index)!;
       if (drawn && o.version >= drawn.version && (this.deleting || kindOf(o.tags) !== kindOf(drawn.tags))) { this.drawn.delete(key); this.ended.set(key, o.version); }

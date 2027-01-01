@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
-import { answerWith, applyDays, called, ChangeReader, daysBetween, daysToRead, onMap, startFrom, type Copy, type Day } from './osm-changes';
+import { answerWith, applyDays, called, ChangeReader, daysBetween, daysToRead, isOff, onMap, startFrom, type Copy, type Day } from './osm-changes';
 
 const at = (p: string) => `${process.cwd()}/${p}`;
 const { loadSources, now, runPipeline } = await import(at('pipeline/run.ts'));
@@ -45,11 +45,12 @@ try {
 
   // What the site showed until now, against what it may show: every place that goes off is named, whatever the reason.
   const names = (c: Copy) => new Map(onMap(c).map((e) => [`${e.type}/${e.id}`, called(e, c)])), was = names(kept ?? built), is = names(next);
-  const watched = new Set((kept ?? built).elements.filter((e) => e.lost).map((e) => `${e.type}/${e.id}`));
-  const gone = [...was].filter(([id]) => !is.has(id)).map(([, name]) => name), back = [...is].filter(([id]) => watched.has(id)).map(([, name]) => name);
+  const far = (c: Copy, id: string) => (c.elements.some((e) => e.moved && `${e.type}/${e.id}` === id) ? ' (moved on the map: check its position)' : '');
+  const watched = new Set((kept ?? built).elements.filter(isOff).map((e) => `${e.type}/${e.id}`));
+  const gone = [...was].filter(([id]) => !is.has(id)).map(([id, name]) => name + far(next, id)), back = [...is].filter(([id]) => watched.has(id)).map(([id, name]) => name + far(kept ?? built, id));
   if (error && left === todo.files.length) throw error;
   if (left) {
-    await store().set(KEY, next); // only our copy of the map: the site gets the places when all days are read
+    await store().set(KEY, { ...next, partial: true }); // only our copy of the map: the site gets the places when all days are read
     bye(`PLACES: NOT refreshed (${left} of ${todo.files.length} days of changes are still to be read${error ? `: ${error.message}` : ''}; the copy is now of ${next.date} ${JSON.stringify({ removedFromMap: gone, backOnMap: back })}); the site keeps what it has and it is tried again tomorrow`, 1);
   }
   source.refresh_days = 0; // this script decides when

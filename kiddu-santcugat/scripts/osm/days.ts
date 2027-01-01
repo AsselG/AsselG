@@ -1,5 +1,5 @@
 // What a day of changes means for the places we know.
-import { boxOf, followed, keyOf, kindOf, MOVED, nowKey, ourTags, within, type Copy, type Element, type Near, type Point, type Tags } from './copy';
+import { boxOf, followed, keyOf, kindOf, nowKey, ourTags, reachOf, within, type Copy, type Element, type Near, type Point, type Tags } from './copy';
 import type { Day } from './change-file';
 
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00Z`) - Date.parse(`${from}T00:00Z`)) / 86_400_000);
@@ -15,7 +15,7 @@ export function applyDay(copy: Copy, day: Day, date: string, watchDays: number):
     const key = nowKey(e), x = day.found.get(key), kind = kindOf(e.tags), { lost, now, before, near, ...bare } = e, old = [key, keyOf(e), ...(before ?? [])];
     const alive = (k: string) => { // a point that was put far away is not this place any more
       const f = day.found.get(k);
-      return f?.tags && kindOf(f.tags) === kind && (f.at === undefined || (f.at && within(boxOf(e, MOVED), f.at))) ? f.tags : null;
+      return f?.tags && kindOf(f.tags) === kind && (f.at === undefined || (f.at && within(reachOf(e), f.at))) ? f.tags : null;
     };
     // Other drawings of it, as this day leaves them: a group around an old outline, or on the same spot a playground or something with the same name.
     const others = (near ?? []).flatMap((n): Near[] => { const t = alive(n.key); return !day.found.has(n.key) ? [n] : t ? [{ key: n.key, tags: ourTags(t) }] : []; });

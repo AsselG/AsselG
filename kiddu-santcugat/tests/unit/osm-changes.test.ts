@@ -130,6 +130,21 @@ describe('the daily change files of OpenStreetMap', () => {
     const both = `<modify>${way(1, 5, tags, 5)}${node(9, 2, '40.0000000', tags).replace('changeset="9"', 'changeset="5"')}</modify><modify>${way(1, 6, { building: 'yes' }, 6)}</modify>`;
     expect(await shown(both), 'two edits on one day').toEqual([[2, undefined]]);
   });
+  it('a point or a line that leaves our town on the day it was also edited there is not at its old spot (round 17 M1)', async () => {
+    const tags = { amenity: 'library', name: 'Biblioteca' }, c: Copy = { ...old, elements: [{ type: 'way', id: 1, tags, center: { lat: 41.47, lon: 2.08 } }, { type: 'node', id: 2, tags, center: { lat: 41.48, lon: 2.08 } }] };
+    const node = (id: number, v: number, lat: string, t: Record<string, string> = tags) => `<node id="${id}" version="${v}" changeset="9" lat="${lat}" lon="2.0800000">${Object.entries(t).map(([k, x]) => `<tag k="${k}" v="${x}"/>`).join('')}</node>`;
+    const off = `<modify>${way(1, 5, { building: 'yes' })}</modify>`;
+    for (const size of [1, 97, 1e6]) { // in one piece, and cut between the two versions
+      const shown = (body: string) => onMap(applyDay(c, read(c, file(body), size), '2027-01-06', 180)).map((e) => [e.id, e.now]);
+      expect(shown(`<modify>${node(2, 2, '41.4800100')}${node(2, 3, '41.6000000')}</modify>`), 'a known point').toEqual([[1, undefined]]);
+      expect(shown(`<create>${node(70, 1, '41.4700000')}</create><modify>${node(70, 2, '41.6000000')}</modify>${off}`), 'a new point').toEqual([[2, undefined]]);
+      expect(shown(`<create>${node(70, 1, '41.4700000')}</create><modify>${node(70, 2, '41.6000000')}${node(70, 3, '41.4700100')}</modify>${off}`), 'there and back').toEqual([[1, 'node/70'], [2, undefined]]);
+      const corner = (v: number, lat: string) => node(700, v, lat, {}), outline = `<create><way id="71" version="1" changeset="9"><nd ref="700"/>${Object.entries(tags).map(([k, x]) => `<tag k="${k}" v="${x}"/>`).join('')}</way></create>`;
+      expect(shown(`<create>${corner(1, '41.4700000')}</create><modify>${corner(2, '41.6000000')}</modify>${outline}${off}`), 'the corner of a new outline').toEqual([[2, undefined]]);
+      const border = (v: number, nd: number, edit: number) => `<way id="72" version="${v}" changeset="${edit}"><nd ref="${nd}"/></way>`;
+      expect(shown(`<create>${corner(1, '41.4700000')}</create><create>${border(1, 700, 9)}</create><modify>${border(2, 999, 10)}</modify>${off}<create>${rel(50, 1, tags, [72])}</create>`), 'the border of a group, drawn elsewhere later that day').toEqual([[2, undefined]]);
+    }
+  });
   it('keep no number of an edit: it leads to the name of a person (m4)', async () => {
     const next = await apply(old, [`<create>${line(90, 1, 0, 8161)}${rel(50, 1, { leisure: 'park', name: 'P1' }, [90], 8162)}</create><delete>${way(2, 4, {}, 8163)}</delete>`, ''], '2027-01-06');
     expect(next.elements[0].near, 'there is something to remember').toBeDefined(); expect(next.elements[1].lost).toBeDefined();
@@ -159,6 +174,45 @@ describe('the daily change files of OpenStreetMap', () => {
     expect(adoptIds({ ...built, elements: [rel50] }, twice).elements, 'drawn again twice').toMatchObject([{ type: 'way', id: 1, now: 'relation/50' }]);
     const rel60 = { ...rel50, id: 60 }, all = adoptIds({ ...built, elements: [old.elements[0], rel50, rel60] }, twice).elements;
     expect(all.map((e) => [e.type, e.id, e.now, e.near?.map((n) => n.key)]), 'one place, whatever is still drawn').toEqual([['way', 1, 'relation/60', ['way/1', 'relation/50']]]);
+  });
+  describe('a new copy where a place is far from where it was (round 17 M2)', () => {
+    const at = (key: string, lat: number, half = 0.0001): Copy['elements'][0] => ({ type: key.split('/')[0] as 'way', id: Number(key.split('/')[1]), tags: { leisure: 'park', name: 'P1' }, center: { lat, lon: 2.08 }, bounds: { minlat: lat - half, maxlat: lat + half, minlon: 2.0799, maxlon: 2.0801 } });
+    const copyOf = (date: string, ...elements: Copy['elements']): Copy => ({ ...old, date, elements }), ids = (c: Copy) => onMap(c).map((e) => [`${e.type}/${e.id}`, e.now]);
+    const first = startFrom(copyOf('2026-11-29', at('way/1', 41.47)), null), far = copyOf('2027-01-10', at('way/1', 41.45));
+    it('it goes off once, so that its old position leaves the site, and is there again the next time', () => {
+      const now = startFrom(far, first);
+      expect(ids(now)).toEqual([]); expect(now.elements[0]).toMatchObject({ id: 1, moved: true, center: { lat: 41.45 } });
+      expect(ids(startFrom(far, now))).toEqual([['way/1', undefined]]);
+      expect(ids(startFrom(copyOf('2027-02-10', at('way/1', 41.45)), now)), 'also when the next copy comes first').toEqual([['way/1', undefined]]);
+    });
+    it('it stays off while the days are not all read: the site did not hear of it yet', async () => {
+      const half: Copy = { ...(await apply(startFrom(far, first), [''], '2027-01-12')), partial: true };
+      const on = startFrom(far, half);
+      expect(ids(on)).toEqual([]); expect(on.partial).toBeUndefined();
+      expect(ids(startFrom(copyOf('2027-01-11', at('way/1', 41.45)), half)), 'nor with another copy').toEqual([]);
+      expect(ids(startFrom(far, on))).toEqual([['way/1', undefined]]);
+    });
+    it('a better outline around the same spot is no move, but many small moves are one', () => {
+      expect(ids(startFrom(copyOf('2027-01-10', at('way/1', 41.4705)), first)), '55 metres').toEqual([['way/1', undefined]]);
+      expect(ids(startFrom(copyOf('2027-01-10', at('way/1', 41.475, 0.006)), first)), 'the park became much larger').toEqual([['way/1', undefined]]);
+      let c = first; const seen = [1, 2, 3, 4].map((n) => { c = startFrom(copyOf(`2027-0${n}-10`, at('way/1', 41.47 + n * 0.0006)), c); return ids(c).length; });
+      expect(seen, '67 metres each time; off once, and then shown where it is').toEqual([1, 0, 1, 1]);
+    });
+    it('a daily change counts from where the site shows it, not from the last copy', async () => {
+      const point = (lat: number) => ({ type: 'node' as const, id: 5, tags: { amenity: 'library', name: 'L' }, center: { lat, lon: 2.08 } });
+      const c = startFrom(copyOf('2027-01-10', point(41.4707)), startFrom(copyOf('2026-11-29', point(41.47)), null));
+      const put = async (lat: string) => ids(await apply(c, [`<modify><node id="5" version="3" changeset="9" lat="${lat}" lon="2.0800000"><tag k="amenity" v="library"/><tag k="name" v="L"/></node></modify>`], '2027-01-12'));
+      expect(await put('41.4709000'), '100 metres from there').toEqual([['node/5', undefined]]);
+      expect(await put('41.4714000'), '155 metres from there').toEqual([]);
+    });
+    it('of several drawings the one on the spot counts, and the far one is not kept to take over', async () => {
+      const kept: Copy = { ...first, elements: [{ ...at('way/1', 41.47), now: 'relation/50' }] };
+      const own = startFrom(copyOf('2027-01-10', at('way/1', 41.47), at('relation/50', 41.45)), kept);
+      expect(ids(own)).toEqual([['way/1', undefined], ['relation/50', undefined]]); expect(own.elements[0].near).toBeUndefined();
+      expect(ids(await apply(own, [`<delete>${way(1, 9, {})}</delete>`], '2027-01-12'))).toEqual([['relation/50', undefined]]);
+      const group = startFrom(copyOf('2027-01-10', at('way/1', 41.45), at('relation/50', 41.47)), kept);
+      expect(ids(group), 'never two places with one number').toEqual([['way/1', 'relation/50']]);
+    });
   });
   it('a file that cannot be read stops the days there: what was read before is kept (m3)', async () => {
     const bodies = [`<delete>${way(1, 4, {})}</delete>`, '', 'x', `<delete>${way(2, 4, {})}</delete>`];

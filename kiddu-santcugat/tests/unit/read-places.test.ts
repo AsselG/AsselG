@@ -135,6 +135,20 @@ describe('the weekly refresh of the places', () => {
     publishFiles(12); const next = await run(12);
     expect((await shown()).has(A)).toBe(false); expect(next.out).toContain(`"removedFromMap":["${A}"]`);
   }, T);
+  it('a place that a new copy of the map has somewhere else leaves its old position, is named, and waits for the editor at the new one (round 17 M2)', async () => {
+    const lib = map.elements.find((e) => e.tags?.amenity === 'library')!, name = lib.tags!.name, c = lib.center as { lat: number; lon: number }, lat = Number((c.lat - 0.018).toFixed(6));
+    const there = { ...lib, center: { lat, lon: c.lon }, bounds: { minlat: lat - 0.0001, maxlat: lat + 0.0001, minlon: c.lon - 0.0001, maxlon: c.lon + 0.0001 } };
+    writeFileSync(path.join(live, 'data/osm-extract.json'), JSON.stringify({ ...map, date: '2026-12-20', elements: map.elements.map((e) => (e === lib ? there : e)) }));
+    publishFiles(6); rmSync(path.join(files, String(SEQ + 4)));
+    const half = await run(6); expect(half.code).toBe(1); expect(half.out, 'named the first time it is known').toContain(`"removedFromMap":["${name} (`);
+    expect((await shown()).has(name), 'the site waits until all days are read').toBe(true);
+    publishFiles(7); expect((await run(7)).out).toMatch(/^PLACES: refreshed/);
+    expect((await shown()).has(name), 'families would go to the old address').toBe(false); expect((await shown()).size).toBe(18);
+    publishFiles(13); const back = await run(13);
+    expect(back.out).toContain(`"backOnMap":["${name} (`);
+    expect((await listDrafts('pending')).map((d) => [d.item.title.ca, d.item.lat])).toEqual([[name, lat]]);
+    expect((await shown()).has(name), 'the editor decides').toBe(false);
+  }, T);
 });
 const inPark = (e: Copy['elements'][0], park: string) => { const p = map.elements.find((x) => x.tags?.name === park)!.bounds as Record<string, number>, c = e.center as { lat: number; lon: number }; return c.lat >= p.minlat && c.lat <= p.maxlat && c.lon >= p.minlon && c.lon <= p.maxlon; };
 

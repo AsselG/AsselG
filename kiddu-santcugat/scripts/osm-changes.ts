@@ -1,10 +1,11 @@
 // Keeps data/osm-extract.json up to date with OpenStreetMap's own daily change files (data (c) OpenStreetMap contributors, ODbL).
 // Known places only: new names, new tags, drawn again, removed, restored.
-// New playgrounds and moved outlines come with a new copy (scripts/osm_extract.py).
+// New playgrounds come with a new copy (scripts/osm_extract.py). So do moved outlines, because the daily files only have their corners: a place
+// that is then more than 100 metres away goes off, and at the next refresh it waits for the editor at its new position.
 // Only files in this folder are used: scripts/morning-read.sh starts them from here, in the folder of the version that is live.
 import { onMap, type Copy } from './osm/copy';
 
-export { adoptIds, called, followed, onMap, startFrom, type Copy, type Element } from './osm/copy';
+export { adoptIds, called, followed, isOff, onMap, startFrom, type Copy, type Element } from './osm/copy';
 export { ChangeReader, type Day } from './osm/change-file';
 export { applyDay, applyDays, daysBetween, daysToRead } from './osm/days';
 

@@ -337,6 +337,13 @@ off: then every removed place would stay public. Assel agreed on 1 January: it k
 move a whole outline to another place, which is very unusual.
 **Until M2 and m4 are fixed, do not deploy a new `data/osm-extract.json`.** Every finding waits for Assel's decision; nothing was fixed yet.
 
+**Both MAJORs fixed on 1 January** at Assel's request, in `scripts/` only, so no deploy is needed (not reviewed yet):
+- M1: the newest version of a point says where it is, also when it left our town. The same hole for the border of a group is closed too. The reviewer's random maps: 47 wrong places before, 0 now.
+- M2: a place that a new copy has more than about 100 metres from where the site shows it goes off for one refresh, is named, and then waits for the editor. Many small moves count together.
+- Known: a place that an editor changed by hand waits with its old position (see `ADMIN.md`); only the website's code can change that. After a refresh that stopped half-way, two more small moves can
+  add up to about 200 metres instead of 100.
+- **m4 is still open: no new `data/osm-extract.json` before the refresh of 6 January has succeeded.** m1, m2 and m3 wait for a decision.
+
 ## 1 January 2027: the page for other parents is live
 640a5e8 deployed (`6b37c40ef1fff7d8fe1acfff`) at Assel's request: d3d274c plus only `/hola` (page, film player, texts, pictures, one helper in `lib/logo.ts`, tests).
 Checked by the building session on that exact commit: types, 313 unit and 159 browser tests. No independent review of the page yet. After the deploy the party
