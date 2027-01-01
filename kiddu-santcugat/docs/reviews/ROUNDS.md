@@ -349,6 +349,15 @@ move a whole outline to another place, which is very unusual.
 Checked by the building session on that exact commit: types, 313 unit and 159 browser tests. No independent review of the page yet. After the deploy the party
 check is OK and the stored records are the same as before. Still not deployed: the fixes of deaa67f (round 14, one MAJOR open).
 
+## 1 January 2027, evening: the divided code is live
+be35fce deployed (`6b37e49146bd49680c138773`) at Assel's request ("Merge and deploy"): the refactor into domain, ports and adapters, party code included, and with it the feed
+changes of deaa67f. No independent review of the refactor or of the fixes for round 17 yet.
+- **The MAJOR of round 14 is now in the live version.** It needs a new address of the feed in `config/sources.yaml`. So after changing an address: press "Read the sources now" and check
+  that the dashboard shows the feed as read, without an error.
+- Before: 471 unit and 159 browser tests. Live and new version side by side on a copy of the live events (78 public), four mornings with a cancelled, a moved and a missing event: the same.
+- After: health and the party check OK; 63 pages, the live invitation included, the same as just before; the 16 family records have the same fingerprints. Nothing was sent through a form.
+- Back to the version before, if needed: publish deploy `6b37c40ef1fff7d8fe1acfff` (640a5e8) in Netlify, and put 640a5e8 back in `docs/LIVE_COMMIT`.
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
