@@ -321,7 +321,15 @@ code.
 
 **Round 16** (31 December, `357ac97..b16ed18`, report b38d651): live website SAFE TO KEEP LIVE; the morning script may keep running, including the refresh on 6 January. The five fixes do what they claim.
 0 BLOCKER, 1 MAJOR (older than the range), 4 MINOR. Triage by the builder: M1 (a removed place stays public when the same name appears elsewhere in the same edit; the distance is never compared)
-reproduced. The reviewer advises against switching the refresh off: then every removed place would stay public. Every finding waits for Assel's decision; nothing was fixed yet.
+reproduced. The five places drawn again in December are where the site shows them (one lookup on 31 December: the centres are 3 to 95 metres apart). The reviewer advises against switching the refresh
+off: then every removed place would stay public. Assel agreed on 1 January: it keeps running on 6 January, also when the next review is not finished.
+
+**Fixes for round 16** (1 January, Assel: "Yes, fix them and start a fresh review"): M1, m1, m3, m4, all in `scripts/`, no deploy needed. m2 is corrected in `ADMIN.md`; its code waits for the party.
+- M1: the same name counts only on the same spot (within about 30 metres of the old outline), whoever edited it; a point that moved more than about 100 metres is not the same place. When the file does not say
+  where a new drawing is, the place goes off and is named. So no edit numbers are needed any more, and none are stored (m4).
+- m1: a new copy of the map knows all numbers a place had; what it does not have is watched; a new copy is recognised by its content; every place that goes off is named.
+- m3: when a file cannot be read, the days before it are kept; no file may take longer than the whole script has.
+- Nine tests failed first.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).

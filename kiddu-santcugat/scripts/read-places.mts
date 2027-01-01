@@ -14,16 +14,16 @@ const { getPageCache, listItems, savePageCache } = await import(at('lib/gatherin
 const { store } = await import(at('lib/store.ts'));
 const { siteConfig } = await import(at('lib/config.ts'));
 const AREA = 'sant-cugat', KEY = `osmcopy:${AREA}`, FILES = 'https://osm-planet-eu-central-1.s3.eu-central-1.amazonaws.com/planet/replication/day';
-const BUDGET = 300_000; // morning-read.sh stops this script after 420 seconds
+const BUDGET = 300_000, LAST = 360_000, began = performance.now(), used = () => performance.now() - began; // morning-read.sh stops this script after 420 seconds
 const bye = (line: string, code: number): never => { console.log(line); process.exit(code); };
 
 async function get(url: string): Promise<Response> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  const res = await fetch(url, { signal: AbortSignal.timeout(Math.max(1, Math.min(120_000, LAST - used()))) });
   if (!res.ok) throw new Error(`change files: HTTP ${res.status}`);
   return res;
 }
 /** A connection that breaks in the middle of 100 MB is nothing special: the file is read again from the start. */
-const readDay = (n: number, copy: Copy, tries = 3): Promise<Day> => readOnce(n, copy).catch((e) => { if (tries > 1) return readDay(n, copy, tries - 1); throw e; });
+const readDay = (n: number, copy: Copy, tries = 3): Promise<Day> => readOnce(n, copy).catch((e) => { if (tries > 1 && used() < LAST) return readDay(n, copy, tries - 1); throw e; });
 async function readOnce(n: number, copy: Copy): Promise<Day> {
   const name = String(n).padStart(9, '0').replace(/(\d{3})(?=\d)/g, '$1/');
   const reader = new ChangeReader(copy), text = Readable.fromWeb((await get(`${FILES}/${name}.osc.gz`)).body as never).on('error', (e) => text.destroy(e)).pipe(createGunzip({ chunkSize: 1 << 20 }));
@@ -41,14 +41,16 @@ try {
   const kept = await store().get(KEY) as Copy | null, built = (await import(at('data/osm-extract.json'), { with: { type: 'json' } })).default as Copy;
   const copy = startFrom(built, kept);
   const todo = daysToRead(await (await get(`${FILES}/state.txt`)).text(), copy.date, today);
-  const began = performance.now(), { next, changed, left } = await applyDays(copy, todo.files, todo.date, siteConfig().pipeline?.keep_decisions_days ?? 180, readDay, () => performance.now() - began > BUDGET);
+  const { next, changed, left, error } = await applyDays(copy, todo.files, todo.date, siteConfig().pipeline?.keep_decisions_days ?? 180, readDay, () => used() > BUDGET);
 
-  const lost = (c: Copy) => new Map(c.elements.filter((e) => e.lost).map((e) => [`${e.type}/${e.id}`, called(e, c)])), was = lost(copy), is = lost(next);
-  const shown = new Set(onMap(next).map((e) => `${e.type}/${e.id}`));
-  const gone = [...is].filter(([id]) => !was.has(id)).map(([, name]) => name), back = [...was].filter(([id]) => shown.has(id)).map(([, name]) => name);
+  // What the site showed until now, against what it may show: every place that goes off is named, whatever the reason.
+  const names = (c: Copy) => new Map(onMap(c).map((e) => [`${e.type}/${e.id}`, called(e, c)])), was = names(kept ?? built), is = names(next);
+  const watched = new Set((kept ?? built).elements.filter((e) => e.lost).map((e) => `${e.type}/${e.id}`));
+  const gone = [...was].filter(([id]) => !is.has(id)).map(([, name]) => name), back = [...is].filter(([id]) => watched.has(id)).map(([, name]) => name);
+  if (error && left === todo.files.length) throw error;
   if (left) {
     await store().set(KEY, next); // only our copy of the map: the site gets the places when all days are read
-    bye(`PLACES: NOT refreshed (${left} of ${todo.files.length} days of changes are still to be read; the copy is now of ${next.date} ${JSON.stringify({ removedFromMap: gone, backOnMap: back })}); the site keeps what it has and it is tried again tomorrow`, 1);
+    bye(`PLACES: NOT refreshed (${left} of ${todo.files.length} days of changes are still to be read${error ? `: ${error.message}` : ''}; the copy is now of ${next.date} ${JSON.stringify({ removedFromMap: gone, backOnMap: back })}); the site keeps what it has and it is tried again tomorrow`, 1);
   }
   source.refresh_days = 0; // this script decides when
   process.env.KIDDU_SOURCES_PATH = path.join(tmpdir(), `kiddu-sources-${process.pid}.json`);

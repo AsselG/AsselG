@@ -116,12 +116,24 @@ describe('the weekly refresh of the places', () => {
     const r = await run(6);
     expect(r.out).toMatch(/^PLACES: refreshed/); expect((await shown()).has(B)).toBe(false);
   }, T);
-  it('changes nothing when a file is missing or the service stands still, and says it will try again', async () => {
-    publishFiles(6, { 3: gone('way', known(B).id) }); rmSync(path.join(files, String(SEQ + 4)));
-    const all = async () => JSON.stringify(await Promise.all((await store().list('')).filter((k) => !k.startsWith('run:')).sort().map((k) => store().get(k))));
-    const was = await all(), r = await run(6);
-    expect(r.code).toBe(1); expect(r.out).toMatch(/^PLACES: NOT refreshed \(.*404.*tried again tomorrow/);
-    expect(await all()).toBe(was);
+  it('changes nothing on the site when a file is missing, keeps the days before it, and goes on there the next morning (round 16 m3)', async () => {
+    const news = { 1: gone('way', known(A).id), 5: gone('way', known(B).id) };
+    publishFiles(6, news); rmSync(path.join(files, String(SEQ + 4)));
+    const site = async () => JSON.stringify(await Promise.all((await store().list('')).filter((k) => !/^(run|osmcopy):/.test(k)).sort().map((k) => store().get(k))));
+    const was = await site(), r = await run(6);
+    expect(r.code).toBe(1); expect(r.out).toMatch(/^PLACES: NOT refreshed \(.*404.*tried again tomorrow/); expect(r.out).toContain(A);
+    expect(await site()).toBe(was);
+    publishFiles(7, news); for (const n of [0, 1, 2]) rmSync(path.join(files, String(SEQ + n))); // not needed any more
+    expect((await run(7)).out).toMatch(/^PLACES: refreshed/);
+    const now = await shown(); expect([now.has(A), now.has(B), now.size]).toEqual([false, false, 17]);
+  }, T);
+  it('a library that moved goes off and is named, and so is a place that a new copy of the map does not have (round 16 M1, m1)', async () => {
+    const lib = map.elements.find((e) => e.tags?.amenity === 'library')!, name = lib.tags!.name;
+    publishFiles(6, { 2: `<modify><node id="31" version="2" changeset="2" lat="41.4500000" lon="2.0500000">${tag('amenity', 'library')}${tag('name', name)}</node><${lib.type} id="${lib.id}" version="900" changeset="2">${tag('building', 'yes')}</${lib.type}></modify>` });
+    const r = await run(6); expect((await shown()).has(name)).toBe(false); expect(r.out).toContain(`"removedFromMap":["${name}"]`);
+    writeFileSync(path.join(live, 'data/osm-extract.json'), JSON.stringify({ ...map, date: '2027-01-05', elements: map.elements.filter((e) => e !== lib && e !== known(A)) }));
+    publishFiles(12); const next = await run(12);
+    expect((await shown()).has(A)).toBe(false); expect(next.out).toContain(`"removedFromMap":["${A}"]`);
   }, T);
 });
 const inPark = (e: Copy['elements'][0], park: string) => { const p = map.elements.find((x) => x.tags?.name === park)!.bounds as Record<string, number>, c = e.center as { lat: number; lon: number }; return c.lat >= p.minlat && c.lat <= p.maxlat && c.lon >= p.minlon && c.lon <= p.maxlon; };
