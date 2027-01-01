@@ -6,6 +6,9 @@ const D = (x: number, fill: string, face: string, look: number) => `<path d="M${
   + `<g fill="${face}"><circle cx="${x + 7 + look}" cy="18" r="2.7"/><circle cx="${x + 18 + look}" cy="18" r="2.7"/></g>`
   + `<path d="M${x + 7.5 + look} 26q5 5.6 10 0" fill="none" stroke="${face}" stroke-width="3" stroke-linecap="round"/>`;
 
+/** One friend on its own, 37 x 36. */
+export const friend = (fill: string, face: string, look = 0) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 4 37 36" aria-hidden="true">${D(4, fill, face, look)}</svg>`;
+
 /** The word KiDDU, 171 x 44. `ink`: colour of K, i and U. */
 export const wordmark = (ink = 'currentColor') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 44" aria-hidden="true">`
   + `<g fill="none" stroke="${ink}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round">`
