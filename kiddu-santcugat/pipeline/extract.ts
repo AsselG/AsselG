@@ -1,12 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Extraction, type ExtractionT } from './schema';
+import type { Extractor, ExtractInput, ExtractResult } from './gather/ports';
+import { Extraction } from './schema';
 
-export interface ExtractInput { url: string; text: string; today: string; areaName: string; model: string; effort: 'low' | 'medium' | 'high' }
-export type ExtractResult =
-  | { ok: true; data: ExtractionT; usage: { input: number; output: number } }
-  | { ok: false; error: string; usage: { input: number; output: number } };
-export interface Extractor { extract(i: ExtractInput): Promise<ExtractResult> }
+export type { Extractor, ExtractInput, ExtractResult } from './gather/ports';
 
 export const SYSTEM_PROMPT = `You extract activities for children and families from one web page, for a website that helps parents plan free time.
 

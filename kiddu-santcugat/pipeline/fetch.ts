@@ -1,4 +1,6 @@
 /** Polite fetching: our own user agent, robots.txt respected, a pause between requests to the same site, size and time limits. */
+import type { PageReader } from './gather/ports';
+
 export interface FetchOptions { userAgent: string; delayMs: number; timeoutMs: number }
 
 interface Rules { allow: string[]; disallow: string[] }
@@ -33,7 +35,7 @@ export function allowed(rules: Rules, pathAndQuery: string): boolean {
   return d < 0 || al >= d;
 }
 
-export class PoliteFetcher {
+export class PoliteFetcher implements PageReader {
   private robots = new Map<string, Rules>();
   private last = new Map<string, number>();
   constructor(private o: FetchOptions) {}

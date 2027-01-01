@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { decodeEntities, htmlToText } from './html';
-import { matchPlace, norm, type Place } from '../lib/places';
-import { ASK, type DraftItem } from '../lib/gathering';
+import type { DraftItem } from '../lib/contexts/gathering/domain/draft';
+import { ASK } from '../lib/contexts/gathering/domain/questions';
+import { matchPlace, nearHere, norm, type Place } from '../lib/contexts/gathering/domain/venues';
 import type { Theme } from '../lib/types';
 import type { Verified } from './verify';
 
@@ -24,8 +25,6 @@ export function parseRss(xml: string): FeedItem[] {
 
 const isoDate = (d: string) => { const m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
 const times = (h: string) => [...h.matchAll(/\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b/g)].map((m) => `${m[1].padStart(2, '0')}:${m[2]}`);
-/** A point somewhere in Catalonia; anything else is a mistake. */
-export const nearHere = (lat: number | null, lng: number | null) => lat != null && lng != null && lat >= 40 && lat <= 43 && lng >= 0 && lng <= 4;
 const coord = (v: string) => { const n = Number(v.replace(',', '.')); return v.trim() && Number.isFinite(n) ? n : null; };
 
 /** Ages stated for the children taking part. "Menors de 12 anys han de venir acompanyats" is about supervision, so it is ignored. */

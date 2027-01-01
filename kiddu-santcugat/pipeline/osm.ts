@@ -1,6 +1,6 @@
-import type { DraftItem } from '../lib/gathering';
+import type { DraftItem } from '../lib/contexts/gathering/domain/draft';
+import { norm } from '../lib/contexts/gathering/domain/venues';
 import { distanceKm } from '../lib/geo';
-import { norm } from '../lib/places';
 import type { OpeningHours, Theme, Weekday } from '../lib/types';
 import type { Verified } from './verify';
 

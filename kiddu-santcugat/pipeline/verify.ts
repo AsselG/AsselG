@@ -1,6 +1,6 @@
 import type { ExtractedItemT } from './schema';
-import type { DraftItem, Evidence } from '../lib/gathering';
-import { matchPlace, type Place } from '../lib/places';
+import type { DraftItem, Evidence } from '../lib/contexts/gathering/domain/draft';
+import { matchPlace, type Place } from '../lib/contexts/gathering/domain/venues';
 import type { Lang } from '../lib/types';
 
 const squash = (s: string) => s.normalize('NFC').toLowerCase().replace(/[’‘`]/g, "'").replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
