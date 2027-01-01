@@ -372,7 +372,7 @@ the refresh of 6 January included. 0 BLOCKER, 2 MAJOR, 4 MINOR. **Not cleared**:
 
 The reviewer asked whether the party freeze was really loosened: yes, Assel on 1 January ("Party can be ignored ... We can do refactoring of all code").
 
-**The fixes** (Assel, 1 January: fix all six, no deploy). Each has a test that failed before; each fix taken out again is caught by one.
+**The fixes** (Assel, 1 January: fix all six, no deploy). Each has a test that failed before. (Corrected after round 19: one part, an old review page after only the position on the map changed, has no test.)
 - M1: the run keeps where the map has a place. When that is 50 metres or more from the draft, the review page shows both positions and the editor has to choose, as for events.
 - M2, the rule now: *a new address that is not read for a full day after the day it was first tried is not the feed of the town.* The report proposed to ask at the end of the first run. But the site's
   own run fails every night (the town hall refuses it), 90 minutes before the morning job, so every change of address would have taken all events off, and the ones published by hand would have stayed off.
@@ -380,6 +380,22 @@ The reviewer asked whether the party freeze was really loosened: yes, Assel on 1
 - m3: the map is never taken for the feed of the town. Round 14 m3 to m7 are still open (each needs a change in `config/sources.yaml`).
 - m1, m2, m4: as proposed.
 - Gate: 481 unit and 159 browser tests. On a copy of the real events, be35fce and this version side by side: two mornings of the feed and the real map refresh, the same 79 drafts and 78 public items.
+
+## Round 19 (1 January 2027): the fixes for round 18, not deployed
+Session session_01Q95RvTMmVibMJAvGSTch8j, `be35fce..0c6b88e`, report `2027-01-01-round19-independent-review.md` (848e82a). 0c6b88e **SAFE TO DEPLOY**, going back to be35fce safe.
+0 BLOCKER, 2 MAJOR (both PRE-EXISTING), 3 MINOR (INTRODUCED). **Not cleared**: two MAJORs are open. All reproduced by the coordinator with the reviewer's probes, on 0c6b88e and on be35fce.
+
+| Finding | On the live site today | Outcome |
+|---|---|---|
+| M1 A moved place published from "Taken off by the source" before the next refresh stays at its old position for good | needs a new copy of the map; all 19 places | **Assel to decide**; proposed: fix |
+| M2 The clock for an unread address starts again at every change, so with `docs/LIVE_COMMIT` forgotten a cancelled event stays public without end | needs a new feed address; all 59 events | **Assel to decide**; proposed: fix |
+| m1 A good new address takes off an event that the feed had dropped and an editor published, or that was moved to a later day | none of the 59 | **Assel to decide**; proposed: fix with M2 |
+| m2 A corrected place name has to be chosen again at every later publication | none of the 19 | **Assel to decide**; proposed: fix with M1 |
+| m3 No test for an old review page after the map moved the place | no fault, only a missing test | **Assel to decide**; proposed: add it |
+
+M1 and M2 are each the second finding in the same mechanism, so the rule has to change, not the case (skill, section 3). Proposed rules:
+- M1: *the editor's decision on a place is about one position on the map; when the map has it somewhere else, whenever that is noticed, the place goes off and the editor is asked.* As for events.
+- M2 and m1: *what counts is the last time the town's feed was read at any address, for the feed as a whole, not a date on each event.*
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
