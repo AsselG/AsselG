@@ -358,6 +358,20 @@ changes of deaa67f. No independent review of the refactor or of the fixes for ro
 - After: health and the party check OK; 63 pages, the live invitation included, the same as just before; the 16 family records have the same fingerprints. Nothing was sent through a form.
 - Back to the version before, if needed: publish deploy `6b37c40ef1fff7d8fe1acfff` (640a5e8) in Netlify, and put 640a5e8 back in `docs/LIVE_COMMIT`.
 
+## Round 18 (1 January 2027): what is live, reviewed after the deploy
+Session session_01Q95RvSwMpJSrea8Ucs7Pkh, `408c4c6..be35fce`, report `2027-01-01-round18-independent-review.md` (5b9a42b). Website **SAFE TO KEEP LIVE**, morning script may keep running,
+the refresh of 6 January included. 0 BLOCKER, 2 MAJOR, 4 MINOR. **Not cleared**: two MAJORs are open. The deploy went out before this round, against the rule in the skill; Assel was told afterwards.
+
+| Finding | Checked by the coordinator | Outcome |
+|---|---|---|
+| M1 A place published with the form comes back with its old position after it moved in a new map copy | Reproduced with the reviewer's probe. All 19 live places were published with the form (the reviewer guessed otherwise), so it holds for every one. All 19 are outlines and the daily files carry no outline positions, so 6 January is not touched | **Assel to decide**; proposed: fix. Until then no new `data/osm-extract.json`, also not after 6 January |
+| M2 A new feed address that cannot be read: cancelled events stay public and nobody is asked (round 14 M1) | Reproduced: 640a5e8 asks the editor, be35fce does not | **Assel to decide**; proposed: fix. Until then do not change a feed address |
+| m1 "1 coses per fer" on `/hola`; m2 today's events without a time missing in its list | not reproduced yet | **Assel to decide**; proposed: fix with M1 and M2 |
+| m3 two small findings of round 14, only after a change in `config/sources.yaml` | not reproduced yet | **Assel to decide**; proposed: fix with M2 |
+| m4 after 240 seconds the refresh of the places opens no new file | not reproduced yet; nothing is lost, and 6 January needs about a minute | **Assel to decide**; proposed: fix with M1 |
+
+The reviewer asked whether the party freeze was really loosened: yes, Assel on 1 January ("Party can be ignored ... We can do refactoring of all code").
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
