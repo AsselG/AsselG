@@ -653,6 +653,47 @@ describe('one feed, whatever its address', () => {
     read('town'); town = [{ ...contes }, other]; await tidy(D1); await editor('Contes'); town[0].tipus = 'Conferències'; await tidy(D2); expect(await on('Contes')).toEqual([]); expect(await issues('Contes')).toMatch(/still for families/); expect(await issues('Contes')).toMatch(/left the filter/);
     await editor('Contes', {}, D2); await tidy(D3); expect(await on('Contes')).toHaveLength(1); town[0].tipus = 'Infantils'; await tidy(D4); expect(await on('Contes')).toHaveLength(1);
   });
+  describe('a new address that cannot be read (round 18 M2)', () => {
+    const at = (day: string, time: string) => tidy(`${day}T${time}`);
+    /** Contes: an editor decided. Altre: published by itself. The address changes in the afternoon of the 28th. */
+    const moved = async () => { kids = [{ ...contes }, other]; await tidy(D1); await editor('Contes'); read('town'); town = [{ ...contes }, other]; townDown = true; };
+    it('a day later still not: every event goes off and the editor is told why, until it is read', async () => {
+      await moved(); await at('2026-12-28', '17:00'); await at('2026-12-29', '05:23'); await at('2026-12-29', '06:52');
+      expect(await shown(), 'one bad morning is not enough').toEqual(['Altre', 'Contes']);
+      await at('2026-12-30', '05:23'); expect(await shown(), 'nobody would notice a cancellation').toEqual([]);
+      for (const t of ['Contes', 'Altre']) { expect(await issues(t)).toMatch(/no longer read/); expect((await draftOf(t)).unread).toBe(true); }
+      await at('2026-12-31', '05:23'); expect(await issues('Contes'), 'still not read').toMatch(/no longer read/); expect(await issues('Contes')).not.toMatch(/read again/);
+      townDown = false; await at('2026-12-31', '06:52'); expect(await shown(), 'what was published by itself comes back by itself').toEqual(['Altre']);
+      expect(await issues('Contes')).toMatch(/read again/); expect((await draftOf('Contes')).unread).toBeUndefined();
+    });
+    it('the site itself can never read the feed, the morning job can: a good new address takes nothing off', async () => {
+      await moved(); await at('2026-12-28', '17:00'); await at('2026-12-29', '05:23'); townDown = false; await at('2026-12-29', '06:52'); townDown = true;
+      for (const d of ['30', '31']) { await at(`2026-12-${d}`, '05:23'); await at(`2026-12-${d}`, '06:52'); }
+      expect(await shown()).toEqual(['Altre', 'Contes']); expect(await issues('Contes')).toBe('');
+    });
+    it('a mistake in the address, repaired: still told that nobody reads it, until somebody does', async () => {
+      await moved(); await at('2026-12-28', '17:00'); await at('2026-12-30', '05:23');
+      const j = JSON.parse(readFileSync(process.env.KIDDU_SOURCES_PATH!, 'utf8')); j.areas['sant-cugat'][1].url += '?ok'; writeFileSync(process.env.KIDDU_SOURCES_PATH!, JSON.stringify(j));
+      await at('2026-12-30', '17:00'); expect(await issues('Contes')).toMatch(/no longer read/); expect(await issues('Contes')).not.toMatch(/read again/);
+      townDown = false; await at('2026-12-31', '06:52'); expect(await shown()).toEqual(['Altre']);
+    });
+  });
+  describe('the map is not the feed of the town (round 18 m3)', () => {
+    const museums = (...names: string[]) => names.map((name, n) => ({ type: 'node', id: 100 + n, lat: 41.47 + n / 100, lon: 2.08, tags: { tourism: 'museum', name } })), all = ['Museu U', 'Museu Dos', 'Museu Tres'];
+    const map = (change: Record<string, unknown>) => { const j = JSON.parse(readFileSync(process.env.KIDDU_SOURCES_PATH!, 'utf8')); Object.assign(j.areas['sant-cugat'][3], change); writeFileSync(process.env.KIDDU_SOURCES_PATH!, JSON.stringify(j)); };
+    const places = async () => (await listItems()).filter((i) => i.type === 'place').map((i) => i.title.ca);
+    it('switched off for some days and on again: its places are back the same day', async () => {
+      kids = [other]; osm = museums(...all); await tidy(D1); expect(await places()).toHaveLength(3);
+      map({ enabled: false }); await tidy(D2); expect(await places()).toEqual([]);
+      map({ enabled: true }); await tidy('2027-01-08T09:00'); expect(await places()).toHaveLength(3);
+    });
+    it('a place that was missing once, then the map service at another address: it is back, and stays', async () => {
+      kids = [other]; osm = museums(...all); await tidy(D1); osm = museums('Museu U', 'Museu Dos'); await tidy('2027-01-04T04:00'); expect(await places()).toHaveLength(2);
+      const url = JSON.parse(sourcesFile).areas['sant-cugat'][3].url; map({ url: `${url}?second` }); await tidy('2027-01-05T04:00');
+      osm = museums(...all); await tidy('2027-01-12T04:00'); await tidy('2027-01-13T04:00'); expect(await places()).toHaveLength(3);
+      expect((await draftOf('Tres')).sources.map((x) => x.url), 'never the town hall').toEqual([`${url}?second`]);
+    });
+  });
   it('the old feed left in the file as a second one: what is over leaves the queue (m3)', async () => {
     allow(false); kids = [{ title: 'Vell', guid: '1', day: '30/12/2026' }, other]; await tidy(D1); const j = JSON.parse(sourcesFile), l = j.areas['sant-cugat']; l[1].enabled = true; [l[0], l[1]] = [l[1], l[0]]; writeFileSync(process.env.KIDDU_SOURCES_PATH!, JSON.stringify(j)); town = [other];
     await tidy(D2); await tidy('2027-01-20T04:00'); expect(await draftOf('Vell')).toBeUndefined();

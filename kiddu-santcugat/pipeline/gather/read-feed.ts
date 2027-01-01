@@ -10,6 +10,9 @@ import { keyOf, type Candidate, type Reading, type Run, type Visit } from './vis
 export const saysOf = (i: DraftItem, title?: string): Says =>
   ({ title, start: i.start, end: i.end, placeName: i.placeName, address: i.address, town: i.town, lat: i.lat, lng: i.lng, price: i.price, ageMin: i.ageMin, ageMax: i.ageMax });
 
+/** Where the map has a place. Its name, hours and age there are not compared: an editor corrects those by hand. */
+export const isHere = (i: DraftItem): Says => ({ placeName: i.placeName, address: i.address, town: i.town, lat: i.lat, lng: i.lng });
+
 /** Events of a feed that count for families, by their category or the words in their titles (config: types_with, titles_with, titles_without). */
 function forFamilies(list: FeedItem[], s: SourceDef): FeedItem[] {
   const has = (title: string, words: string[]) => words.some((w) => ` ${norm(title)} `.includes(` ${norm(w)}`));

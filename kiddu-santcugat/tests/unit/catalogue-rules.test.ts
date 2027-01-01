@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { casalsFor, offeredTurn, registration } from '../../lib/contexts/catalogue/domain/casal';
-import { publishedItem } from '../../lib/contexts/catalogue/domain/visibility';
+import { ADVERT } from '../../lib/advert-text';
+import { isAhead, publishedItem } from '../../lib/contexts/catalogue/domain/visibility';
 import { budgetRun, latestBySource, newRun, type SourceResult } from '../../lib/contexts/gathering/domain/run-report';
 import { purgeInTurns, type PurgeStep } from '../../lib/contexts/shared/purge';
 import type { Casal, Item } from '../../lib/types';
@@ -52,5 +53,19 @@ describe('the daily deletion', () => {
     expect(await purgeInTurns(steps, store, () => false)).toEqual({ x: 0, y: 1 });
     expect(seen).toEqual(data);
     expect(at).toBeNull();
+  });
+});
+
+describe('the page for other parents (round 18 m1, m2)', () => {
+  it('counts in words that agree', () => {
+    expect((['ca', 'es', 'en'] as const).map((l) => [ADVERT[l].nowText(1), ADVERT[l].nowText(2)])).toEqual([
+      ['1 cosa per fer aquest cap de setmana', '2 coses per fer aquest cap de setmana'], ['1 cosa que hacer este fin de semana', '2 cosas que hacer este fin de semana'], ['1 thing to do this weekend', '2 things to do this weekend'],
+    ]);
+  });
+  it('what comes next: an event without a time counts all day, one with a time until it starts', () => {
+    const event = (start?: string, type = 'event') => ({ type, start }) as Item, now = '2026-11-14T10:00';
+    expect(['2026-11-14T00:00', '2026-11-14T10:00', '2026-11-14T18:00', '2026-11-15T00:00'].map((t) => isAhead(event(t), now))).toEqual([true, true, true, true]);
+    expect(['2026-11-14T09:59', '2026-11-13T00:00', undefined].map((t) => isAhead(event(t), now))).toEqual([false, false, false]);
+    expect(isAhead(event('2026-11-15T10:00', 'place'), now)).toBe(false);
   });
 });

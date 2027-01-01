@@ -12,7 +12,8 @@ const dir = mkdtempSync(path.join(tmpdir(), 'kiddu-read-places-')), here = proce
 for (const k of ['KIDDU_BLOBS_SITE_ID', 'KIDDU_BLOBS_TOKEN', 'KIDDU_SOURCES_PATH', 'KIDDU_SITE_OVERRIDES']) delete process.env[k];
 process.env.KIDDU_STORE_DIR = path.join(dir, 'store');
 process.env.KIDDU_TEST_HOOKS = '1';
-const { listDrafts, listItems, publishDraft } = await import('../../lib/gathering');
+const { differences, firstText, listDrafts, listItems, publishDraft, reviewDraft, seenOf } = await import('../../lib/gathering');
+const { loadPlaces, placeAt } = await import('../../lib/places');
 const { store } = await import('../../lib/store');
 type Copy = import('../../scripts/osm-changes').Copy;
 const map = JSON.parse(readFileSync('data/osm-extract.json', 'utf8')) as Copy;
@@ -149,7 +150,35 @@ describe('the weekly refresh of the places', () => {
     expect((await listDrafts('pending')).map((d) => [d.item.title.ca, d.item.lat])).toEqual([[name, lat]]);
     expect((await shown()).has(name), 'the editor decides').toBe(false);
   }, T);
+  it.each([[2000, 0.018], [130, 0.0012]])('published with the form, then moved %i metres by a new copy: the editor sees both positions and has to choose (round 18 M1)', async (_, step) => {
+    for (const d of await listDrafts('published')) expect(await press(d)).toEqual({ kind: 'published' });
+    expect((await listDrafts('published')).every((d) => d.edited), 'as every place on the live site').toBe(true);
+    const lib = map.elements.find((e) => e.tags?.amenity === 'library')!, name = lib.tags!.name, c = lib.center as { lat: number; lon: number }, lat = Number((c.lat - step).toFixed(6)), old = Math.round(c.lat * 1e6) / 1e6;
+    const there = { ...lib, center: { lat, lon: c.lon }, bounds: { minlat: lat - 0.0001, maxlat: lat + 0.0001, minlon: c.lon - 0.0001, maxlon: c.lon + 0.0001 } };
+    writeFileSync(path.join(live, 'data/osm-extract.json'), JSON.stringify({ ...map, date: '2026-12-20', elements: map.elements.map((e) => (e === lib ? there : e)) }));
+    publishFiles(6); await run(6); expect((await shown()).has(name)).toBe(false);
+    publishFiles(12); await run(12);
+    const waiting = async () => (await listDrafts('pending')).find((d) => d.item.title.ca === name)!, at = async () => (await listItems()).find((i) => i.title.ca === name)?.lat;
+    const d = await waiting(); expect(d.item.lat).toBe(old);
+    expect(differences(d).map((x) => [x.key, x.theirs.map((t) => t.says.lat)])).toEqual([['where', [lat]]]);
+    expect(differences(d)[0].theirs[0].label, 'the page says how far').toMatch(/km from the draft's point/);
+    expect(await press(d), 'nothing chosen').toEqual({ kind: 'refused', why: 'choose' }); expect(await at()).toBeUndefined();
+    expect(await press(await waiting(), { 'use-where': '0' })).toEqual({ kind: 'published' }); expect(await at()).toBe(lat);
+    for (const x of await listDrafts('published')) expect(differences(x), 'the others: nothing to choose').toEqual([]);
+  }, T);
+  it('still begins a file after four minutes (round 18 m4)', async () => {
+    publishFiles(6, { 6: gone('way', known(B).id) });
+    const r = await run(6, 36_000); // the last one begins after 252 seconds, and all are read within 300
+    expect(r.out).toMatch(/^PLACES: refreshed with the map of 2027-01-06/); expect((await shown()).has(B)).toBe(false);
+  }, T);
 });
+/** What the browser sends when an editor opens the page of a place and presses Publish; `more`: what they changed. */
+const press = (d: Awaited<ReturnType<typeof listDrafts>>[number], more: Record<string, string> = {}) => {
+  const i = d.item, t = (v: unknown) => (v == null ? '' : String(v));
+  const f: Record<string, string> = { action: 'publish', seen: seenOf(d), title: firstText(i.title), summary: firstText(i.description), ageMin: t(i.ageMin), ageMax: t(i.ageMax), price: t(i.price), indoor: i.indoor ? 'yes' : 'no',
+    knownPlace: placeAt(loadPlaces(), i)?.id ?? '', placeName: t(i.placeName), address: t(i.address), town: t(i.town), lat: t(i.lat), lng: t(i.lng), bookingUrl: t(i.bookingUrl), ...more };
+  return reviewDraft(d.id, { get: (k) => f[k] ?? '', all: (k) => (k === 'themes' ? i.themes : []) }, '2026-12-31T19:00');
+};
 const inPark = (e: Copy['elements'][0], park: string) => { const p = map.elements.find((x) => x.tags?.name === park)!.bounds as Record<string, number>, c = e.center as { lat: number; lon: number }; return c.lat >= p.minlat && c.lat <= p.maxlat && c.lon >= p.minlon && c.lon <= p.maxlon; };
 
 describe('scripts/morning-read.sh', () => {

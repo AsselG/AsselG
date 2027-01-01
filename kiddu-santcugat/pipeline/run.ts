@@ -38,7 +38,7 @@ const rulesFrom = ({ ai, freshness, pipeline: p, publishing }: SiteConfig): Gath
   },
   maxPageChars: p.max_page_chars,
   missingGuardMin: p.missing_guard_min ?? 5, missingGuardShare: p.missing_guard_share ?? 0.5,
-  keepDecisionsDays: p.keep_decisions_days ?? 180,
+  keepDecisionsDays: p.keep_decisions_days ?? 180, newAddressDays: p.new_address_days ?? 1,
   playgroundNearKm: p.playground_near_km, samePlaceKm: p.same_place_km,
 });
 

@@ -5,7 +5,7 @@ import DemoFilm from '@/components/DemoFilm';
 import { ADVERT } from '@/lib/advert-text';
 import { loadCatalogue } from '@/lib/catalogue';
 import { siteConfig } from '@/lib/config';
-import { parseFilters, visibleItems } from '@/lib/filters';
+import { isAhead, parseFilters, visibleItems } from '@/lib/filters';
 import { isLang } from '@/lib/i18n';
 import { friend } from '@/lib/logo';
 import { filterContext } from '@/lib/server-context';
@@ -35,7 +35,7 @@ export default async function Hola({ params }: { params: Promise<{ lang: string 
   const weekend = visibleItems(items, parseFilters({ when: 'weekend' }, site.themes), ctx).length;
   const seen = new Set<string>();
   const next = visibleItems(items, parseFilters({}, site.themes), ctx)
-    .filter((v) => v.item.type === 'event' && v.item.start && v.item.start >= ctx.now)
+    .filter((v) => isAhead(v.item, ctx.now))
     .sort((a, b) => a.item.start!.localeCompare(b.item.start!)).map((v) => toCard(v, lang, ctx.now))
     .filter((c) => !seen.has(c.title) && seen.add(c.title)).slice(0, SHOWN);
   const map = `/${lang}?when=weekend`, page = `${await origin()}/${lang}/hola`;

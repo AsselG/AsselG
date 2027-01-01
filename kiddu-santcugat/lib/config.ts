@@ -29,6 +29,8 @@ export interface SiteConfig {
     playground_near_km?: number; same_place_km?: number;
     /** Optional: how long an editor's decision is remembered after the event is over. */
     keep_decisions_days?: number;
+    /** Days a new address of the feed may stay unread before its events go to the editor (default 1). */
+    new_address_days?: number;
   };
 }
 export interface Area { name: string; centre: [number, number]; radius_km?: number; includes?: string[]; nearby?: string[] }

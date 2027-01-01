@@ -26,6 +26,10 @@ export function isExpired(item: Item, now: string): boolean {
   return !!end && end < now;
 }
 
+/** An event that still has to begin. Without a time (midnight) it may be any time that day. */
+export const isAhead = (item: Item, now: string) =>
+  item.type === 'event' && !!item.start && (item.start >= now || (item.start.slice(11) === '00:00' && dateOf(item.start) === dateOf(now)));
+
 /** The days from today on which an event takes place; none when it is over or is not an event. */
 export function eventDays(item: Item, today: string): string[] {
   if (item.type !== 'event' || !item.start) return [];

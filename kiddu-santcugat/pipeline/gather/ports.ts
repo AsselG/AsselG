@@ -28,6 +28,8 @@ export interface GatherRules {
   missingGuardMin: number; missingGuardShare: number;
   /** How long an editor's decision is remembered after the event is over. */
   keepDecisionsDays: number;
+  /** A new address of the feed may stay unread for so many days after the day it was first tried. */
+  newAddressDays: number;
   playgroundNearKm?: number; samePlaceKm?: number;
 }
 

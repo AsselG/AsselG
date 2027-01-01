@@ -10,7 +10,7 @@ export type Point = [number, number];
  * near: other drawings that may take over when this one is removed.
  * lost: no longer on the map since that day. It is not shown, but watched for some months in case it is restored or drawn again.
  * moved: a new copy has it far from where the site shows it. It is not shown until the site has read the places once without it; then it comes
- * back as a place the editor has to look at, with its new position.
+ * back as a place the editor has to look at: the review page shows the old and the new position.
  * spot: where the site shows it, when newer copies have it a little further.
  */
 export interface Element { type: 'node' | 'way' | 'relation'; id: number; now?: string; before?: string[]; near?: Near[]; lost?: { on: string }; moved?: true; spot?: Point; tags?: Record<string, string>; [k: string]: unknown }

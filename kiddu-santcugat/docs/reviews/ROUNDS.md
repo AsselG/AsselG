@@ -364,13 +364,22 @@ the refresh of 6 January included. 0 BLOCKER, 2 MAJOR, 4 MINOR. **Not cleared**:
 
 | Finding | Checked by the coordinator | Outcome |
 |---|---|---|
-| M1 A place published with the form comes back with its old position after it moved in a new map copy | Reproduced with the reviewer's probe. All 19 live places were published with the form (the reviewer guessed otherwise), so it holds for every one. All 19 are outlines and the daily files carry no outline positions, so 6 January is not touched | **Assel to decide**; proposed: fix. Until then no new `data/osm-extract.json`, also not after 6 January |
-| M2 A new feed address that cannot be read: cancelled events stay public and nobody is asked (round 14 M1) | Reproduced: 640a5e8 asks the editor, be35fce does not | **Assel to decide**; proposed: fix. Until then do not change a feed address |
-| m1 "1 coses per fer" on `/hola`; m2 today's events without a time missing in its list | not reproduced yet | **Assel to decide**; proposed: fix with M1 and M2 |
-| m3 two small findings of round 14, only after a change in `config/sources.yaml` | not reproduced yet | **Assel to decide**; proposed: fix with M2 |
-| m4 after 240 seconds the refresh of the places opens no new file | not reproduced yet; nothing is lost, and 6 January needs about a minute | **Assel to decide**; proposed: fix with M1 |
+| M1 A place published with the form comes back with its old position after it moved in a new map copy | Reproduced with the reviewer's probe. All 19 live places were published with the form (the reviewer guessed otherwise), so it holds for every one. All 19 are outlines and the daily files carry no outline positions, so 6 January is not touched | fixed (not deployed). Until the deploy no new `data/osm-extract.json`, also not after 6 January |
+| M2 A new feed address that cannot be read: cancelled events stay public and nobody is asked (round 14 M1) | Reproduced: 640a5e8 asks the editor, be35fce does not | fixed (not deployed), in another way than proposed: see below. Until the deploy do not change a feed address |
+| m1 "1 coses per fer" on `/hola`; m2 today's events without a time missing in its list | reproduced | fixed (not deployed) |
+| m3 two small findings of round 14, only after a change in `config/sources.yaml` | reproduced | fixed (not deployed) |
+| m4 after 240 seconds the refresh of the places opens no new file | reproduced; nothing is lost, and 6 January needs about a minute | fixed (not deployed) |
 
 The reviewer asked whether the party freeze was really loosened: yes, Assel on 1 January ("Party can be ignored ... We can do refactoring of all code").
+
+**The fixes** (Assel, 1 January: fix all six, no deploy). Each has a test that failed before; each fix taken out again is caught by one.
+- M1: the run keeps where the map has a place. When that is 50 metres or more from the draft, the review page shows both positions and the editor has to choose, as for events.
+- M2, the rule now: *a new address that is not read for a full day after the day it was first tried is not the feed of the town.* The report proposed to ask at the end of the first run. But the site's
+  own run fails every night (the town hall refuses it), 90 minutes before the morning job, so every change of address would have taken all events off, and the ones published by hand would have stayed off.
+  What remains: a cancellation in the first one or two days after a wrong address is not noticed by the site; the morning job says FAILED on those days. `new_address_days` in the config can set another number.
+- m3: the map is never taken for the feed of the town. Round 14 m3 to m7 are still open (each needs a change in `config/sources.yaml`).
+- m1, m2, m4: as proposed.
+- Gate: 481 unit and 159 browser tests. On a copy of the real events, be35fce and this version side by side: two mornings of the feed and the real map refresh, the same 79 drafts and 78 public items.
 
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).

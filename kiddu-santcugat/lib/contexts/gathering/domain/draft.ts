@@ -18,12 +18,12 @@ export interface SourceRef {
   sourceId: string; url: string; excerpt: string; fetchedAt: string;
   /** Fingerprint of everything this source last said about the event (pipeline/feeds.ts factsOf). */
   facts?: string;
-  /** The facts themselves, to show next to what an editor wrote. */
+  /** The facts themselves, to show next to what an editor wrote. Of a place on the map only where it is. */
   says?: Says;
   /** Questions its text raises. Kept per source: what one page announces, another page does not take back. */
   asks?: string[];
-  /** The feed got another address since it last listed this event. */
-  moved?: true;
+  /** The feed got another address since it last listed this event: the day the run noticed (`true`: not known). */
+  moved?: string | true;
   /** Until when it lasts, as this source last said; an editor may have corrected the item to something else. */
   until?: string;
 }
@@ -73,7 +73,7 @@ export const draftIdOfItem = (itemId: string) => itemId.replace(/^s-/, '');
 /** Changes whenever the source says something else, or somebody else changed the draft: an old page must not decide on a new draft. */
 export const seenOf = (d: Draft) => {
   const { lastChecked: _, ...item } = d.item; // the day it was read changes every morning
-  return createHash('sha1').update(JSON.stringify([d.status, item, d.issues, d.cancelledBy, d.sources.map((s) => [s.url, s.excerpt, s.facts])])).digest('hex').slice(0, 16);
+  return createHash('sha1').update(JSON.stringify([d.status, item, d.issues, d.cancelledBy, d.sources.map((s) => [s.url, s.excerpt, s.facts ?? s.says])])).digest('hex').slice(0, 16);
 };
 
 // ---------- reading ----------

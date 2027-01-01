@@ -41,8 +41,9 @@ export class SourceBook {
   isBlocked(host: string) { return this.blocklist.some((d) => host === d || host.endsWith(`.${d}`)); }
   isRead(url: string) { return this.active.has(url); }
   hasId(sourceId: string) { return this.ids.has(sourceId); }
-  /** A page of the town's feed, not a web page: only a feed says when an event is cancelled, moved or gone. */
-  isFeed(d: Draft, x: SourceRef) { return !!x.facts || (d.model === 'feed' && !this.webPages.has(x.url)); }
+  isWebPage(url: string) { return this.webPages.has(url); }
+  /** A page of the town's feed, not a web page or the map: only a feed says when an event is cancelled, moved or gone. Places are never in it. */
+  isFeed(d: Draft, x: SourceRef) { return d.item.type === 'event' && (!!x.facts || (d.model === 'feed' && !this.webPages.has(x.url))); }
 
   /** Per town its feed that is being read, with a test for the sources of all other towns. */
   feeds(): { feed: SourceDef; elsewhere: (x: SourceRef) => boolean }[] {

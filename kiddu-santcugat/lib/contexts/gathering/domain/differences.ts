@@ -1,6 +1,6 @@
 import { distanceKm } from '../../../geo';
 import { firstText, type Draft, type DraftItem, type Says } from './draft';
-import { matchPlace, norm, SAME_POINT_KM, type Place } from './venues';
+import { matchPlace, norm, SAME_PLACE_KM, SAME_POINT_KM, type Place } from './venues';
 
 /** Where the draft (as an editor left it) and its sources say something else. An editor chooses before publishing. */
 export interface Difference { key: string; label: string; mine: string; theirs: { label: string; says: Says; map?: string }[] }
@@ -16,9 +16,12 @@ const when = (i: Says, mine?: Says) => {
 };
 /** Kilometres between two points, when both are known. */
 const apart = (a: Says, b?: Says) => (a.lat == null || a.lng == null || b?.lat == null || b.lng == null ? null : distanceKm(a.lat, a.lng, b.lat, b.lng));
-const where = (i: Says, mine?: Says) => {
+/** The draft as it is now. */
+type Mine = Says & Pick<DraftItem, 'type'>;
+const sameSpot = (mine?: Mine) => (mine?.type === 'place' ? SAME_PLACE_KM : SAME_POINT_KM);
+const where = (i: Says, mine?: Mine) => {
   const point = i.lat == null ? ' (not on the map)'
-    : (apart(i, mine) ?? 0) < SAME_POINT_KM ? ''
+    : (apart(i, mine) ?? 0) < sameSpot(mine) ? ''
     : `, ${apart(i, mine)!.toFixed(1)} km from the draft's point (${i.lat.toFixed(4)}, ${i.lng!.toFixed(4)})`;
   return `${i.placeName ?? 'no place given'}${point}`;
 };
@@ -32,9 +35,9 @@ const samePlace = (a: string, b: string, places: Place[]) => {
 
 interface Group {
   key: string; label: string;
-  show: (i: Says, mine?: Says) => string;
+  show: (i: Says, mine?: Mine) => string;
   /** Nothing to choose (also when the source does not say). */
-  same: (theirs: Says, mine: Says, places: Place[]) => boolean;
+  same: (theirs: Says, mine: Mine, places: Place[]) => boolean;
   take: (theirs: Says, mine: Says) => Partial<DraftItem>;
 }
 const GROUPS: Group[] = [
@@ -50,7 +53,7 @@ const GROUPS: Group[] = [
   },
   {
     key: 'where', label: 'Where', show: where,
-    same: (a, b, places) => samePlace(a.placeName ?? '', b.placeName ?? '', places) && (a.lat == null || a.lng == null || (apart(a, b) ?? Infinity) < SAME_POINT_KM),
+    same: (a, b, places) => samePlace(a.placeName ?? '', b.placeName ?? '', places) && (a.lat == null || a.lng == null || (apart(a, b) ?? Infinity) < sameSpot(b)),
     take: (a) => ({ placeName: a.placeName, address: a.address, lat: a.lat ?? null, lng: a.lng ?? null, ...(a.town && { town: a.town }) }),
   },
   { key: 'price', label: 'Price', show: (i) => (i.price == null ? 'not given' : `€${i.price}`), same: (a, b) => a.price == null || a.price === b.price, take: (a) => ({ price: a.price }) },
@@ -63,7 +66,7 @@ const GROUPS: Group[] = [
 const mapLink = (s: Says) => `https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lng}#map=17/${s.lat}/${s.lng}`;
 
 export function differences(d: Draft, places: Place[]): Difference[] {
-  const mine: Says = { ...d.item, title: firstText(d.item.title) };
+  const mine: Mine = { ...d.item, title: firstText(d.item.title) };
   return GROUPS.flatMap((g) => {
     const theirs = d.sources.flatMap(({ says }) => (says && !g.same(says, mine, places)
       ? [{ label: g.show(says, mine), says, ...(g.key === 'where' && says.lat != null && { map: mapLink(says) }) }] : []));

@@ -24,3 +24,5 @@ export const nearHere = (lat: number | null, lng: number | null) => lat != null 
 
 /** Two points closer than this are the same spot. */
 export const SAME_POINT_KM = 0.15;
+/** The same for a playground, park or library on the map: nearer than what scripts/osm takes for "moved" (MOVED, about 100 metres), or a moved one comes back in silence. */
+export const SAME_PLACE_KM = 0.05;

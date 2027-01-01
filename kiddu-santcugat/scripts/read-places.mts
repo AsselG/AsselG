@@ -18,7 +18,7 @@ const BUDGET = 300_000, LAST = 360_000, began = performance.now(), used = () => 
 const bye = (line: string, code: number): never => { console.log(line); process.exit(code); };
 
 async function get(url: string): Promise<Response> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(Math.max(1, Math.min(120_000, LAST - used()))) });
+  const res = await fetch(url, { signal: AbortSignal.timeout(Math.max(1, Math.round(Math.min(120_000, LAST - used())))) });
   if (!res.ok) throw new Error(`change files: HTTP ${res.status}`);
   return res;
 }

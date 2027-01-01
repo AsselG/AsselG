@@ -52,7 +52,7 @@ export class Desk {
   heard(d: Draft, src: SourceRef) {
     const all = d.sources.some((x) => x.url === src.url) ? d.sources.map((x) => (x.url === src.url ? src : x)) : [...d.sources, src];
     d.sources = all.filter((x) => x === src || this.book.isRead(x.url) || (!src.facts && this.book.isFeed(d, x)));
-    if (!src.facts) return;
+    if (this.book.isWebPage(src.url)) return;
     answer(d, 'gone'); answer(d, 'web');
     if (d.unread) this.readAgain(d);
   }

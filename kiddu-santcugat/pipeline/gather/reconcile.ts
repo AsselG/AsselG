@@ -3,7 +3,7 @@ import { draftIdOf, firstText, itemIdOf, itemOf, type Draft, type SourceRef } fr
 import { ask, asked, isQuestion } from '../../lib/contexts/gathering/domain/questions';
 import { GONE, untilOf } from '../feeds';
 import { backAgain, isNews, OUT } from './news';
-import { saysOf } from './read-feed';
+import { isHere, saysOf } from './read-feed';
 import { keyOf, type Candidate, type Run, type Visit } from './visit';
 
 /** Brings one candidate together with what we already know: a new draft, an update, a question for the editor, or nothing. */
@@ -14,7 +14,7 @@ export function reconcile(run: Run, visit: Visit, c: Candidate, model: string) {
   const key = c.key ?? keyOf(v.item);
   const src: SourceRef = {
     sourceId: source.id, url: source.url, excerpt: c.excerpt, fetchedAt: report.startedAt,
-    ...(facts && { facts, says: saysOf(v.item, firstText(v.item.title)), until: untilOf(v.item) }), asks: v.issues.filter(isQuestion),
+    ...(facts && { facts, says: saysOf(v.item, firstText(v.item.title)), until: untilOf(v.item) }), ...(source.type === 'overpass' && { says: isHere(v.item) }), asks: v.issues.filter(isQuestion),
   };
   // Its number first; then the same title, time and place, unless this feed lists that one too, or it moved today: two entries are two events.
   const twin = visit.byKey.get(key);
