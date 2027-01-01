@@ -337,6 +337,11 @@ off: then every removed place would stay public. Assel agreed on 1 January: it k
 move a whole outline to another place, which is very unusual.
 **Until M2 and m4 are fixed, do not deploy a new `data/osm-extract.json`.** Every finding waits for Assel's decision; nothing was fixed yet.
 
+## 1 January 2027: the page for other parents is live
+640a5e8 deployed (`6b37c40ef1fff7d8fe1acfff`) at Assel's request: d3d274c plus only `/hola` (page, film player, texts, pictures, one helper in `lib/logo.ts`, tests).
+Checked by the building session on that exact commit: types, 313 unit and 159 browser tests. No independent review of the page yet. After the deploy the party
+check is OK and the stored records are the same as before. Still not deployed: the fixes of deaa67f (round 14, one MAJOR open).
+
 ## Waiting for Assel
 - `privacy.contact` in `config/site.yaml`: who families can write to (round 5 m3).
 - Round 1 #4: features 18-20 against feature 08 ("no child data").
