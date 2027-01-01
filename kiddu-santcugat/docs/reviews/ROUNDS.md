@@ -333,7 +333,8 @@ off: then every removed place would stay public. Assel agreed on 1 January: it k
 
 **Round 17** (1 January, `b16ed18..408c4c6`, report 2ac54de): live website SAFE TO KEEP LIVE; the morning script may keep running, including the refresh on 6 January.
 0 BLOCKER, 2 MAJOR (both older than the range), 4 MINOR. Triage by the builder: both MAJORs reproduced. M1 (a point that leaves the town on the day it was edited) needs a place that is a point: none of our
-90 objects is one today. M2 (an outline moved far away keeps its old position) needs a new copy of the map: none is planned before the party. So neither is expected on 6 January.
+90 objects is one today. M2 (an outline moved far away keeps its old position) can happen on any day, because the daily files do not mention the outline, and a new copy of the map does not correct it; somebody has to
+move a whole outline to another place, which is very unusual.
 **Until M2 and m4 are fixed, do not deploy a new `data/osm-extract.json`.** Every finding waits for Assel's decision; nothing was fixed yet.
 
 ## Waiting for Assel
