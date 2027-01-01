@@ -42,6 +42,7 @@ Until it is over and deleted:
 - After every deploy run `node scripts/smoke-party.mjs <invitation URL>` (read-only). Never submit forms on the live party.
 
 ## Project notes
+- How the code is divided (contexts, layers, what must not move): `lib/contexts/README.md`. `tests/unit/architecture.test.ts` checks it.
 - Milestone scope for the gate: `tests/milestone.ts`. Fixture clock: Wed 2026-11-11 10:00 (`kiddu_now` cookie, only with `KIDDU_TEST_HOOKS=1`).
 - `npm run gate` rebuilds `.next`. After any experiment on the code, rebuild before starting a server for screenshots.
 - Pipeline tests run the real CLI (`pipeline/cli.ts`) against the fake site in tests/fixtures/source-site with the fake model (KIDDU_EXTRACTOR=mock, answers in tests/fixtures/extractions). Each scenario uses its own `ns` so parallel runs do not see each other.
